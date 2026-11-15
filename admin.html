@@ -7,12 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-
-<!-- ============ LOGIN GATE (placeholder — wire to your real auth) ============ -->
-
 
 <!-- ============ DASHBOARD SHELL ============ -->
 <div id="app" class="active">
@@ -64,6 +62,7 @@
           <div class="admin-role">Operations · full access</div>
         </div>
       </div>
+      <div class="logout-link" onclick="resetDemoData()" style="color:#E8A33D;">Reset Demo Data</div>
       <div class="logout-link" onclick="signOut()">Sign out</div>
     </div>
   </aside>
@@ -113,7 +112,7 @@
       <header class="topbar">
         <div>
           <h1>Live deliveries</h1>
-          <div class="subline">Every order currently out with a driver or awaiting pickup</div>
+          <div class="subline">Click any delivery row to highlight and track live on the right-side map</div>
         </div>
         <div class="topbar-tools">
           <div class="search-box">
@@ -125,7 +124,7 @@
       <div class="filter-row" id="delivery-filters"></div>
       <div class="panel" style="padding:0;overflow-x:auto;">
         <table>
-          <thead><tr><th>Tracking</th><th>Customer</th><th>Route</th><th>Driver</th><th>ETA</th><th>Status</th></tr></thead>
+          <thead><tr><th>Tracking</th><th>Customer</th><th>Route &amp; Coords</th><th>Driver</th><th>Live ETA</th><th>Status</th></tr></thead>
           <tbody id="deliveries-body"></tbody>
         </table>
       </div>
@@ -136,13 +135,14 @@
       <header class="topbar">
         <div>
           <h1>Drivers</h1>
-          <div class="subline">Fleet roster and current load</div>
+          <div class="subline">Onboard and de-board drivers (Valid license mandatory for enrollment)</div>
         </div>
         <div class="topbar-tools">
           <div class="search-box">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
             <input id="driver-search" placeholder="Search driver name" oninput="renderDrivers()">
           </div>
+          <button class="btn-solid" onclick="openDriverOnboardDrawer()">+ Onboard Driver</button>
         </div>
       </header>
       <div class="driver-grid" id="driver-grid"></div>
@@ -153,13 +153,14 @@
       <header class="topbar">
         <div>
           <h1>Vehicles</h1>
-          <div class="subline">Fleet status and driver allotment. Only free vehicles can be allotted.</div>
+          <div class="subline">Fleet onboarding, de-boarding &amp; allotment. Only "Free" vehicles can be allotted.</div>
         </div>
         <div class="topbar-tools">
           <div class="search-box">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
             <input id="vehicle-search" placeholder="Search registration or driver" oninput="renderVehicles()">
           </div>
+          <button class="btn-solid" onclick="openVehicleOnboardDrawer()">+ Register Vehicle</button>
         </div>
       </header>
       <div class="filter-row" id="vehicle-filters"></div>
@@ -187,12 +188,30 @@
       </header>
       <div class="panel" style="padding:0;overflow-x:auto;">
         <table>
-          <thead><tr><th>Order</th><th>Customer</th><th>Address</th><th>Parcel</th><th>Placed</th><th>Driver</th><th>Status</th><th>Contact</th></tr></thead>
+          <thead><tr><th>Order</th><th>Customer</th><th>Address &amp; Coords</th><th>Parcel</th><th>Placed</th><th>Driver</th><th>Status</th><th>Contact</th></tr></thead>
           <tbody id="orders-body"></tbody>
         </table>
       </div>
     </section>
   </main>
+
+  <!-- ============ RIGHT-SIDE LIVE TRACKING MAP PANEL (POINTS 1, 2, 3) ============ -->
+  <aside class="map-sidebar">
+    <div class="map-header">
+      <div>
+        <div class="map-title">Live GPS Tracking Map</div>
+        <div class="map-sub">Real-time Lat/Lng coordinates &amp; Sender ETA</div>
+      </div>
+      <span class="live-dot">LIVE</span>
+    </div>
+    <div id="live-map"></div>
+    <div class="map-tracker-card" id="map-tracker-card">
+      <div class="tracker-label">ACTIVE TRACKING FOCUS</div>
+      <div id="tracker-details">Select any live order or marker to view real-time coordinates and sender ETA countdown.</div>
+    </div>
+    <div class="map-feed-title">Active Transit Feed (Sender ETA View)</div>
+    <div class="map-feed-list" id="map-feed-list"></div>
+  </aside>
 </div>
 
 <!-- Detail drawer, shared across views -->
@@ -202,6 +221,7 @@
   <div id="drawer-content"></div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

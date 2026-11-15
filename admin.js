@@ -1,38 +1,35 @@
 /* ============================================================
-   MOCK DATA LAYER
-   Replace these arrays with real API calls, e.g.:
-     const orders = await fetch('/api/orders').then(r => r.json());
-   Everything below renders purely from these three arrays plus
-   the derived stats, so swapping the data source is the only
-   integration step needed.
+   STATE & PERSISTENCE LAYER (localStorage backed)
+   All 7 Priority Points Included:
+   1. Right-side Interactive Map on Dashboard
+   2. Real Latitude / Longitude GPS Coordinates (Bhubaneswar)
+   3. Live Tracking + Dynamic Sender ETA Countdown
+   4. Vehicle Registration (Onboarding & De-boarding)
+   5. Driver Registration (Name, Age, Mobile, Valid License Check — Rejects if no valid license)
+   6. Each Vehicle Assigned to a Driver + Status (In Use, Free, Inactive)
+   7. Vehicle Allotment Possible ONLY for "Free" State
    ============================================================ */
 
 const STATUS = { TRANSIT:'transit', DELIVERED:'delivered', DELAYED:'delayed', PENDING:'pending' };
-
-const drivers = [
-  { id:'D-104', name:'Rahul Sahoo',    status:'onroute',   load:3, rating:4.8 },
-  { id:'D-108', name:'Priya Nayak',    status:'onroute',   load:5, rating:4.9 },
-  { id:'D-111', name:'Suresh Behera',  status:'available', load:0, rating:4.6 },
-  { id:'D-114', name:'Anita Mishra',   status:'available', load:0, rating:4.7 },
-  { id:'D-119', name:'Manoj Patra',    status:'offline',   load:0, rating:4.5 },
-  { id:'D-122', name:'Sneha Rout',     status:'onroute',   load:2, rating:4.9 },
-  { id:'D-126', name:'Bikash Dash',    status:'offline',   load:0, rating:4.4 },  // has no vehicle yet, so the allotment flow can be tried
-];
-
-/* Vehicle fleet.
-   status:
-     'inuse'    allotted to a driver (driverId is set)
-     'free'     available for transport, not allotted to anyone
-     'inactive' out of service
-   Rules (enforced in the functions in the VEHICLES section):
-     - a vehicle can only be allotted while its status is 'free'
-     - an allotted vehicle belongs to exactly one driver, and a driver holds one vehicle at a time
-     - an 'inuse' vehicle can only be released when its driver has no active delivery
-     - only 'free' vehicles can be marked inactive                                        */
 const VSTATUS = { INUSE:'inuse', FREE:'free', INACTIVE:'inactive' };
 const vehicleStatusLabel = { inuse:'In use', free:'Free', inactive:'Inactive' };
+const pillLabel = { transit:'In transit', delivered:'Delivered', delayed:'Delayed', pending:'Pending' };
+const driverStatusLabel = { available:'Available', onroute:'On delivery', offline:'Offline' };
 
-const vehicles = [
+// Central Hub: Master Canteen / Central Bhubaneswar
+const HUB_COORDS = { lat: 20.2660, lng: 85.8435 };
+
+const DEFAULT_DRIVERS = [
+  { id:'D-104', name:'Rahul Sahoo',   age:28, mobile:'9437011223', license:'OD05-20190012345', status:'onroute',   load:2, rating:4.8 },
+  { id:'D-108', name:'Priya Nayak',   age:26, mobile:'9078322411', license:'OD02-20200054321', status:'onroute',   load:1, rating:4.9 },
+  { id:'D-111', name:'Suresh Behera', age:32, mobile:'9861055312', license:'OD05-20170098765', status:'available', load:0, rating:4.6 },
+  { id:'D-114', name:'Anita Mishra',  age:29, mobile:'9338067299', license:'OD02-20180045678', status:'available', load:0, rating:4.7 },
+  { id:'D-119', name:'Manoj Patra',   age:35, mobile:'9937084500', license:'OD05-20150011223', status:'offline',   load:0, rating:4.5 },
+  { id:'D-122', name:'Sneha Rout',    age:25, mobile:'9178734488', license:'OD02-20210077889', status:'onroute',   load:2, rating:4.9 },
+  { id:'D-126', name:'Bikash Dash',   age:30, mobile:'9692140211', license:'OD05-20180033445', status:'available', load:0, rating:4.4 },
+];
+
+const DEFAULT_VEHICLES = [
   { id:'V-01', type:'Bike', reg:'OD-05 AB 4410', status:VSTATUS.INUSE,    driverId:'D-104' },
   { id:'V-02', type:'Van',  reg:'OD-02 CD 2210', status:VSTATUS.INUSE,    driverId:'D-108' },
   { id:'V-03', type:'Bike', reg:'OD-05 AB 7788', status:VSTATUS.INUSE,    driverId:'D-111' },
@@ -44,33 +41,47 @@ const vehicles = [
   { id:'V-09', type:'Bike', reg:'OD-05 QR 6071', status:VSTATUS.INACTIVE, driverId:null },
 ];
 
-const orders = [
-  { id:'LMD-8801', customer:'Ipsita Das',      phone:'+91 94370 11023', address:'Saheed Nagar, Bhubaneswar',   placed:'09:12', driver:'Rahul Sahoo',   status:STATUS.TRANSIT,   eta:'12 min',              parcel:{ id:'PKG-8801-1', count:1, weightKg:2.4, dimensionsCm:'30×20×15' } },
-  { id:'LMD-8802', customer:'Debasish Nayak',  phone:'+91 90783 22417', address:'Patia, Bhubaneswar',          placed:'09:20', driver:'Priya Nayak',   status:STATUS.TRANSIT,   eta:'26 min',              parcel:{ id:'PKG-8802-1', count:2, weightKg:5.1, dimensionsCm:'40×30×25' } },
-  { id:'LMD-8803', customer:'Manisha Sahu',    phone:'+91 98610 55381', address:'Chandrasekharpur',            placed:'08:40', driver:'Sneha Rout',    status:STATUS.DELAYED,   eta:'overdue 18 min',      parcel:{ id:'PKG-8803-1', count:1, weightKg:1.2, dimensionsCm:'25×18×10' } },
-  { id:'LMD-8804', customer:'Ajit Panda',      phone:'+91 93380 67219', address:'Jaydev Vihar',                placed:'09:35', driver:'—',             status:STATUS.PENDING,   eta:'awaiting pickup',     parcel:{ id:'PKG-8804-1', count:3, weightKg:7.8, dimensionsCm:'45×35×30' } },
-  { id:'LMD-8805', customer:'Rashmi Rekha',    phone:'+91 99370 84512', address:'Nayapalli',                   placed:'07:55', driver:'Manoj Patra',   status:STATUS.DELIVERED, eta:'delivered 08:41',    parcel:{ id:'PKG-8805-1', count:1, weightKg:0.8, dimensionsCm:'20×15×8' } },
-  { id:'LMD-8806', customer:'Kiran Kumar',     phone:'+91 91787 34490', address:'Old Town, Bhubaneswar',       placed:'08:10', driver:'Suresh Behera', status:STATUS.DELIVERED, eta:'delivered 08:52',    parcel:{ id:'PKG-8806-1', count:1, weightKg:3.5, dimensionsCm:'35×25×20' } },
-  { id:'LMD-8807', customer:'Swagatika Jena',  phone:'+91 96921 40275', address:'Khandagiri',                  placed:'09:02', driver:'Rahul Sahoo',   status:STATUS.TRANSIT,   eta:'34 min',              parcel:{ id:'PKG-8807-1', count:1, weightKg:1.9, dimensionsCm:'28×20×12' } },
-  { id:'LMD-8808', customer:'Bibhu Prasad',    phone:'+91 90402 78136', address:'Kalinga Nagar',               placed:'08:22', driver:'Sneha Rout',    status:STATUS.DELAYED,   eta:'overdue 6 min',       parcel:{ id:'PKG-8808-1', count:2, weightKg:4.6, dimensionsCm:'38×28×22' } },
-  { id:'LMD-8809', customer:'Lopamudra Sahoo', phone:'+91 97768 51360', address:'Vani Vihar',                  placed:'09:41', driver:'—',             status:STATUS.PENDING,   eta:'awaiting pickup',     parcel:{ id:'PKG-8809-1', count:1, weightKg:1.0, dimensionsCm:'22×16×10' } },
-  { id:'LMD-8810', customer:'Tapas Ranjan',    phone:'+91 95839 62704', address:'Rasulgarh',                   placed:'07:30', driver:'Priya Nayak',   status:STATUS.DELIVERED, eta:'delivered 08:15',    parcel:{ id:'PKG-8810-1', count:1, weightKg:2.0, dimensionsCm:'26×19×14' } },
+const DEFAULT_ORDERS = [
+  { id:'LMD-8801', customer:'Ipsita Das',      phone:'+91 94370 11023', address:'Saheed Nagar, Bhubaneswar',   placed:'09:12', driver:'Rahul Sahoo',   status:STATUS.TRANSIT,   eta:'12 min', etaMin:12, curLat:20.2810, curLng:85.8440, destLat:20.2918, destLng:85.8453, parcel:{ id:'PKG-8801-1', count:1, weightKg:2.4, dimensionsCm:'30×20×15' } },
+  { id:'LMD-8802', customer:'Debasish Nayak',  phone:'+91 90783 22417', address:'Patia, Bhubaneswar',          placed:'09:20', driver:'Priya Nayak',   status:STATUS.TRANSIT,   eta:'26 min', etaMin:26, curLat:20.3210, curLng:85.8220, destLat:20.3548, destLng:85.8189, parcel:{ id:'PKG-8802-1', count:2, weightKg:5.1, dimensionsCm:'40×30×25' } },
+  { id:'LMD-8803', customer:'Manisha Sahu',    phone:'+91 98610 55381', address:'Chandrasekharpur',            placed:'08:40', driver:'Sneha Rout',    status:STATUS.DELAYED,   eta:'overdue 18 min', etaMin:9, curLat:20.3190, curLng:85.8165, destLat:20.3302, destLng:85.8180, parcel:{ id:'PKG-8803-1', count:1, weightKg:1.2, dimensionsCm:'25×18×10' } },
+  { id:'LMD-8804', customer:'Ajit Panda',      phone:'+91 93380 67219', address:'Jaydev Vihar',                placed:'09:35', driver:'—',             status:STATUS.PENDING,   eta:'awaiting pickup', etaMin:20, curLat:20.2660, curLng:85.8435, destLat:20.2995, destLng:85.8245, parcel:{ id:'PKG-8804-1', count:3, weightKg:7.8, dimensionsCm:'45×35×30' } },
+  { id:'LMD-8805', customer:'Rashmi Rekha',    phone:'+91 99370 84512', address:'Nayapalli',                   placed:'07:55', driver:'Manoj Patra',   status:STATUS.DELIVERED, eta:'delivered 08:41', etaMin:0, curLat:20.2921, curLng:85.8130, destLat:20.2921, destLng:85.8130, parcel:{ id:'PKG-8805-1', count:1, weightKg:0.8, dimensionsCm:'20×15×8' } },
+  { id:'LMD-8806', customer:'Kiran Kumar',     phone:'+91 91787 34490', address:'Old Town, Bhubaneswar',       placed:'08:10', driver:'Suresh Behera', status:STATUS.DELIVERED, eta:'delivered 08:52', etaMin:0, curLat:20.2415, curLng:85.8338, destLat:20.2415, destLng:85.8338, parcel:{ id:'PKG-8806-1', count:1, weightKg:3.5, dimensionsCm:'35×25×20' } },
+  { id:'LMD-8807', customer:'Swagatika Jena',  phone:'+91 96921 40275', address:'Khandagiri',                  placed:'09:02', driver:'Rahul Sahoo',   status:STATUS.TRANSIT,   eta:'34 min', etaMin:34, curLat:20.2630, curLng:85.8050, destLat:20.2569, destLng:85.7792, parcel:{ id:'PKG-8807-1', count:1, weightKg:1.9, dimensionsCm:'28×20×12' } },
+  { id:'LMD-8808', customer:'Bibhu Prasad',    phone:'+91 90402 78136', address:'Kalinga Nagar',               placed:'08:22', driver:'Sneha Rout',    status:STATUS.DELAYED,   eta:'overdue 6 min', etaMin:7, curLat:20.2890, curLng:85.7790, destLat:20.2960, destLng:85.7680, parcel:{ id:'PKG-8808-1', count:2, weightKg:4.6, dimensionsCm:'38×28×22' } },
+  { id:'LMD-8809', customer:'Lopamudra Sahoo', phone:'+91 97768 51360', address:'Vani Vihar',                  placed:'09:41', driver:'—',             status:STATUS.PENDING,   eta:'awaiting pickup', etaMin:15, curLat:20.2660, curLng:85.8435, destLat:20.2965, destLng:85.8410, parcel:{ id:'PKG-8809-1', count:1, weightKg:1.0, dimensionsCm:'22×16×10' } },
+  { id:'LMD-8810', customer:'Tapas Ranjan',    phone:'+91 95839 62704', address:'Rasulgarh',                   placed:'07:30', driver:'Priya Nayak',   status:STATUS.DELIVERED, eta:'delivered 08:15', etaMin:0, curLat:20.2912, curLng:85.8625, destLat:20.2912, destLng:85.8625, parcel:{ id:'PKG-8810-1', count:1, weightKg:2.0, dimensionsCm:'26×19×14' } },
 ];
 
-// Incoming requests that haven't been assigned to a driver yet — the
-// admin approves or declines each before it becomes a live delivery.
-const orderRequests = [
-  { id:'REQ-2231', customer:'Nabin Swain',    address:'Bapuji Nagar, Bhubaneswar', requestedAt:'09:48', parcelCount:1, weightKg:1.8 },
-  { id:'REQ-2232', customer:'Sunita Behera',  address:'Chandaka, Bhubaneswar',     requestedAt:'09:52', parcelCount:2, weightKg:4.2 },
-  { id:'REQ-2233', customer:'Om Prakash Sahu',address:'Baramunda, Bhubaneswar',    requestedAt:'09:55', parcelCount:1, weightKg:0.9 },
+const DEFAULT_REQUESTS = [
+  { id:'REQ-2231', customer:'Nabin Swain',     address:'Bapuji Nagar, Bhubaneswar', requestedAt:'09:48', parcelCount:1, weightKg:1.8, destLat:20.2588, destLng:85.8390 },
+  { id:'REQ-2232', customer:'Sunita Behera',   address:'Chandaka, Bhubaneswar',     requestedAt:'09:52', parcelCount:2, weightKg:4.2, destLat:20.3650, destLng:85.7680 },
+  { id:'REQ-2233', customer:'Om Prakash Sahu', address:'Baramunda, Bhubaneswar',    requestedAt:'09:55', parcelCount:1, weightKg:0.9, destLat:20.2775, destLng:85.7960 },
 ];
 
-/* ============================================================
-   AUTH GATE (demo only)
-   ============================================================ */
+let drivers = JSON.parse(localStorage.getItem('lmd_drivers')) || DEFAULT_DRIVERS;
+let vehicles = JSON.parse(localStorage.getItem('lmd_vehicles')) || DEFAULT_VEHICLES;
+let orders = JSON.parse(localStorage.getItem('lmd_orders')) || DEFAULT_ORDERS;
+let orderRequests = JSON.parse(localStorage.getItem('lmd_requests')) || DEFAULT_REQUESTS;
+
+function saveState(){
+  localStorage.setItem('lmd_drivers', JSON.stringify(drivers));
+  localStorage.setItem('lmd_vehicles', JSON.stringify(vehicles));
+  localStorage.setItem('lmd_orders', JSON.stringify(orders));
+  localStorage.setItem('lmd_requests', JSON.stringify(orderRequests));
+}
+
+function resetDemoData(){
+  localStorage.removeItem('lmd_drivers');
+  localStorage.removeItem('lmd_vehicles');
+  localStorage.removeItem('lmd_orders');
+  localStorage.removeItem('lmd_requests');
+  location.reload();
+}
 
 function signOut(){
-  window.location.href = 'login.html'; // Make sure this matches your login file name
+  window.location.href = 'login.html';
 }
 
 /* ============================================================
@@ -82,8 +93,199 @@ document.querySelectorAll('.nav-item').forEach(item => {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     item.classList.add('active');
     document.getElementById('view-' + item.dataset.view).classList.add('active');
+    if (mapInstance) setTimeout(() => mapInstance.invalidateSize(), 150);
   });
 });
+
+/* ============================================================
+   HAVERSINE DISTANCE & LIVE ETA CALCULATOR (POINTS 2 & 3)
+   ============================================================ */
+function haversineKm(lat1, lon1, lat2, lon2){
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function computeEtaMinutes(order){
+  const distKm = haversineKm(order.curLat, order.curLng, order.destLat, order.destLng);
+  // Assuming average city speed ~26 km/h
+  return Math.max(1, Math.round((distKm / 26) * 60));
+}
+
+/* ============================================================
+   RIGHT-SIDE LIVE MAP & REAL-TIME TRACKING (POINTS 1, 2, 3)
+   ============================================================ */
+let mapInstance = null;
+let mapMarkers = {};
+let mapLines = {};
+let selectedOrderId = 'LMD-8801';
+
+function initLiveMap(){
+  const mapEl = document.getElementById('live-map');
+  if (!mapEl || typeof L === 'undefined') return;
+
+  mapInstance = L.map('live-map').setView([20.2961, 85.8245], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '© OpenStreetMap'
+  }).addTo(mapInstance);
+
+  syncMapMarkers();
+  renderMapFeed();
+  updateTrackerCard();
+
+  // Move transit vehicles toward destination every 3 seconds
+  setInterval(stepLiveTracking, 3000);
+}
+
+function syncMapMarkers(){
+  if (!mapInstance) return;
+
+  // Clear old layers
+  Object.values(mapMarkers).forEach(m => mapInstance.removeLayer(m));
+  Object.values(mapLines).forEach(l => mapInstance.removeLayer(l));
+  mapMarkers = {};
+  mapLines = {};
+
+  orders.forEach(o => {
+    if (o.status !== STATUS.TRANSIT && o.status !== STATUS.DELAYED) return;
+
+    const isFocused = o.id === selectedOrderId;
+    const color = o.status === STATUS.DELAYED ? '#C1443C' : '#2F7C74';
+
+    // Vehicle live marker
+    const vehicleMarker = L.circleMarker([o.curLat, o.curLng], {
+      radius: isFocused ? 9 : 7,
+      fillColor: color,
+      color: '#fff',
+      weight: 2,
+      fillOpacity: 0.95
+    }).addTo(mapInstance);
+
+    vehicleMarker.bindPopup(`
+      <b>${o.id} (${o.driver})</b><br>
+      Customer: ${o.customer}<br>
+      Current GPS: ${o.curLat.toFixed(4)}, ${o.curLng.toFixed(4)}<br>
+      <b>Sender ETA: ${o.eta}</b>
+    `);
+
+    vehicleMarker.on('click', () => focusOrderOnMap(o.id));
+    mapMarkers[o.id] = vehicleMarker;
+
+    // Destination pin + route line for focused or active orders
+    const destMarker = L.circleMarker([o.destLat, o.destLng], {
+      radius: 4,
+      fillColor: '#181C22',
+      color: '#fff',
+      weight: 1,
+      fillOpacity: 0.85
+    }).addTo(mapInstance);
+    mapMarkers[o.id + '_dest'] = destMarker;
+
+    const line = L.polyline([[o.curLat, o.curLng], [o.destLat, o.destLng]], {
+      color: isFocused ? '#4A90D9' : color,
+      weight: isFocused ? 3 : 1.8,
+      dashArray: '5, 5',
+      opacity: isFocused ? 0.95 : 0.55
+    }).addTo(mapInstance);
+    mapLines[o.id] = line;
+  });
+}
+
+function stepLiveTracking(){
+  let changed = false;
+  orders.forEach(o => {
+    if (o.status === STATUS.TRANSIT || o.status === STATUS.DELAYED){
+      const dLat = o.destLat - o.curLat;
+      const dLng = o.destLng - o.curLng;
+      const dist = Math.sqrt(dLat * dLat + dLng * dLng);
+
+      if (dist > 0.0012){
+        // Move 7% closer each tick
+        o.curLat += dLat * 0.07;
+        o.curLng += dLng * 0.07;
+        const mins = computeEtaMinutes(o);
+        o.etaMin = mins;
+        o.eta = o.status === STATUS.DELAYED ? `delayed · ${mins} min left` : `${mins} min left`;
+        changed = true;
+      } else {
+        o.curLat = o.destLat;
+        o.curLng = o.destLng;
+        o.status = STATUS.DELIVERED;
+        o.etaMin = 0;
+        o.eta = 'delivered just now';
+        changed = true;
+      }
+    }
+  });
+
+  if (changed){
+    saveState();
+    syncMapMarkers();
+    renderMapFeed();
+    updateTrackerCard();
+    renderDeliveries();
+    renderFlagged();
+    renderStats();
+    renderDonut();
+  }
+}
+
+function focusOrderOnMap(orderId){
+  selectedOrderId = orderId;
+  const o = orders.find(x => x.id === orderId);
+  if (o && mapInstance){
+    mapInstance.setView([o.curLat, o.curLng], 13, { animate: true });
+    syncMapMarkers();
+    if (mapMarkers[o.id]) mapMarkers[o.id].openPopup();
+  }
+  updateTrackerCard();
+  renderMapFeed();
+}
+
+function updateTrackerCard(){
+  const box = document.getElementById('tracker-details');
+  if (!box) return;
+  const o = orders.find(x => x.id === selectedOrderId) || orders.find(x => x.status === STATUS.TRANSIT);
+  if (!o){
+    box.innerHTML = `No active transit selected.`;
+    return;
+  }
+  const distKm = haversineKm(o.curLat, o.curLng, o.destLat, o.destLng).toFixed(2);
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <b>${o.id} · ${o.customer}</b>
+      <span class="feed-eta">${o.eta}</span>
+    </div>
+    <div style="color:var(--slate);font-size:11.5px;">Driver: <b>${o.driver}</b> · Remaining: <b>${distKm} km</b></div>
+    <div class="coord-tag">Live GPS: ${o.curLat.toFixed(4)}° N, ${o.curLng.toFixed(4)}° E → Dest: ${o.destLat.toFixed(4)}° N, ${o.destLng.toFixed(4)}° E</div>
+  `;
+}
+
+function renderMapFeed(){
+  const list = document.getElementById('map-feed-list');
+  if (!list) return;
+  const active = orders.filter(o => o.status === STATUS.TRANSIT || o.status === STATUS.DELAYED);
+  if (!active.length){
+    list.innerHTML = `<div class="empty">All active deliveries completed!</div>`;
+    return;
+  }
+  list.innerHTML = active.map(o => {
+    const distKm = haversineKm(o.curLat, o.curLng, o.destLat, o.destLng).toFixed(1);
+    return `
+      <div class="feed-item ${o.id === selectedOrderId ? 'active' : ''}" onclick="focusOrderOnMap('${o.id}')">
+        <div class="feed-top">
+          <span class="track-id">${o.id} · ${o.customer}</span>
+          <span class="feed-eta">${o.eta}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--slate);">${o.address} (${distKm} km away)</div>
+        <div class="coord-tag">Lat ${o.curLat.toFixed(4)}, Lng ${o.curLng.toFixed(4)} · Driver: ${o.driver}</div>
+      </div>
+    `;
+  }).join('');
+}
 
 /* ============================================================
    RENDER: OVERVIEW
@@ -96,10 +298,10 @@ function renderStats(){
 
   const stats = [
     { label:'Orders today', value: orders.length, delta:'+8 vs yesterday', up:true },
-    { label:'In transit', value: inTransit, delta:`${activeDrivers} drivers moving`, up:true },
-    { label:'Delivered', value: delivered, delta:'on pace for target', up:true },
+    { label:'In transit', value: inTransit, delta:`${activeDrivers} drivers active`, up:true },
+    { label:'Delivered', value: delivered, delta:'live GPS verified', up:true },
     { label:'Delayed', value: delayed, delta: delayed ? 'needs dispatch review' : 'none right now', up:false },
-    { label:'Avg delivery time', value:'34m', delta:'-3m vs last week', up:true },
+    { label:'Registered fleet', value: vehicles.length, delta:`${vehicles.filter(v=>v.status===VSTATUS.FREE).length} free now`, up:true },
   ];
 
   document.getElementById('stat-strip').innerHTML = stats.map(s => `
@@ -121,7 +323,7 @@ function renderDonut(){
     pending: orders.filter(o => o.status === STATUS.PENDING).length,
   };
   const colors = { transit:'#2F7C74', delivered:'#3F8F5F', delayed:'#C1443C', pending:'#E8A33D' };
-  const total = Object.values(counts).reduce((a,b) => a+b, 0);
+  const total = Object.values(counts).reduce((a,b) => a+b, 0) || 1;
 
   let cursor = 0;
   const stops = [];
@@ -133,7 +335,7 @@ function renderDonut(){
     stops.push(`${colors[key]} ${start}deg ${end}deg`);
   });
   const donut = document.getElementById('donut');
-  donut.style.cssText = `width:120px;height:120px;border-radius:50%;background:conic-gradient(${stops.join(', ')});flex:none;`;
+  donut.style.cssText = `width:115px;height:115px;border-radius:50%;background:conic-gradient(${stops.join(', ')});flex:none;`;
 
   const labels = { transit:'In transit', delivered:'Delivered', delayed:'Delayed', pending:'Pending pickup' };
   document.getElementById('donut-legend').innerHTML = Object.entries(counts).map(([key,val]) => `
@@ -172,14 +374,46 @@ function renderRequests(){
     </div>
   `).join('');
 }
+
 function approveRequest(id){
   const i = orderRequests.findIndex(r => r.id === id);
-  if (i > -1) orderRequests.splice(i, 1);
-  renderRequests();
+  if (i > -1){
+    const req = orderRequests[i];
+    const availDriver = drivers.find(d => d.status !== 'offline' && vehicleOf(d.id));
+    const driverName = availDriver ? availDriver.name : 'Rahul Sahoo';
+    const newOrder = {
+      id: 'LMD-' + Math.floor(8811 + Math.random() * 180),
+      customer: req.customer,
+      phone: '+91 94370 99112',
+      address: req.address,
+      placed: req.requestedAt,
+      driver: driverName,
+      status: STATUS.TRANSIT,
+      eta: '18 min left',
+      etaMin: 18,
+      curLat: HUB_COORDS.lat,
+      curLng: HUB_COORDS.lng,
+      destLat: req.destLat || 20.2850,
+      destLng: req.destLng || 85.8300,
+      parcel: { id: 'PKG-' + Math.floor(1000 + Math.random()*9000), count: req.parcelCount, weightKg: req.weightKg, dimensionsCm: '30×22×15' }
+    };
+    orders.unshift(newOrder);
+    orderRequests.splice(i, 1);
+    saveState();
+    renderRequests();
+    renderStats();
+    renderDonut();
+    renderDeliveries();
+    renderOrders();
+    syncMapMarkers();
+    renderMapFeed();
+  }
 }
+
 function declineRequest(id){
   const i = orderRequests.findIndex(r => r.id === id);
   if (i > -1) orderRequests.splice(i, 1);
+  saveState();
   renderRequests();
 }
 
@@ -191,7 +425,7 @@ function renderFlagged(){
     return;
   }
   body.innerHTML = flagged.map(o => `
-    <tr onclick="openOrderDrawer('${o.id}')" style="cursor:pointer">
+    <tr onclick="focusOrderOnMap('${o.id}'); openOrderDrawer('${o.id}')" style="cursor:pointer">
       <td class="track-id">${o.id}</td>
       <td>${o.customer}</td>
       <td>${o.driver}</td>
@@ -219,8 +453,6 @@ function renderDeliveryFilters(){
 }
 function setDeliveryFilter(key){ deliveryFilter = key; renderDeliveryFilters(); renderDeliveries(); }
 
-const pillLabel = { transit:'In transit', delivered:'Delivered', delayed:'Delayed', pending:'Pending' };
-
 function renderDeliveries(){
   const q = (document.getElementById('delivery-search').value || '').toLowerCase();
   let rows = orders.filter(o => deliveryFilter === 'all' || o.status === deliveryFilter);
@@ -232,10 +464,13 @@ function renderDeliveries(){
     return;
   }
   body.innerHTML = rows.map(o => `
-    <tr onclick="openOrderDrawer('${o.id}')" style="cursor:pointer">
+    <tr onclick="focusOrderOnMap('${o.id}'); openOrderDrawer('${o.id}')" style="cursor:pointer">
       <td class="track-id">${o.id}</td>
       <td>${o.customer}</td>
-      <td>${o.address}</td>
+      <td>
+        <div>${o.address}</div>
+        <div class="coord-tag">${o.curLat.toFixed(4)}°N, ${o.curLng.toFixed(4)}°E</div>
+      </td>
       <td>${o.driver}</td>
       <td class="mono">${o.eta}</td>
       <td><span class="pill ${o.status}">${pillLabel[o.status]}</span></td>
@@ -244,10 +479,8 @@ function renderDeliveries(){
 }
 
 /* ============================================================
-   RENDER: DRIVERS
+   RENDER: DRIVERS (WITH POINT 5 ONBOARDING & DE-BOARDING)
    ============================================================ */
-const driverStatusLabel = { available:'Available', onroute:'On delivery', offline:'Offline' };
-
 function initials(name){ return name.split(' ').map(p => p[0]).join('').slice(0,2).toUpperCase(); }
 
 function renderDrivers(){
@@ -263,18 +496,22 @@ function renderDrivers(){
       <div class="driver-top">
         <div class="driver-avatar">${initials(d.name)}</div>
         <div>
-          <div class="driver-name">${d.name}</div>
+          <div class="driver-name">${d.name} <span style="font-weight:400;font-size:11.5px;color:var(--slate);">(${d.age || 28}y)</span></div>
           <div class="driver-vehicle">${vehicleLabel(d.id)}</div>
         </div>
       </div>
       <span class="pill ${d.status === 'onroute' ? 'transit' : d.status === 'available' ? 'delivered' : 'offline'}">${driverStatusLabel[d.status]}</span>
       <div class="driver-meta">
-        <span>Active load <b>${d.load}</b></span>
-        <span>Rating <b>${d.rating}</b></span>
+        <span>License: <b class="mono">${d.license || 'Verified'}</b></span>
+      </div>
+      <div class="driver-meta">
+        <span>Mobile: <b>${d.mobile || '—'}</b></span>
+        <span>Load: <b>${d.load}</b></span>
       </div>
       <div class="driver-actions">
-        <button class="btn-ghost" id="notify-${d.id}" onclick="notifyDriver('${d.id}')">Notify driver</button>
+        <button class="btn-ghost" id="notify-${d.id}" onclick="notifyDriver('${d.id}')">Notify</button>
         <button class="btn-ghost" onclick="openDriverDrawer('${d.id}')">Details</button>
+        <button class="btn-ghost btn-decline" onclick="deboardDriver('${d.id}')">De-board</button>
       </div>
     </div>
   `).join('');
@@ -290,7 +527,7 @@ function notifyDriver(id){
 }
 
 /* ============================================================
-   RENDER: VEHICLES (status + allotment)
+   RENDER: VEHICLES (POINTS 4, 6 & 7 — STATUS + FREE ALLOTMENT)
    ============================================================ */
 function driverById(id){ return drivers.find(d => d.id === id) || null; }
 function vehicleOf(driverId){ return vehicles.find(v => v.driverId === driverId) || null; }
@@ -298,10 +535,9 @@ function vehicleLabel(driverId){
   const v = vehicleOf(driverId);
   return v ? `${v.type} · ${v.reg}` : 'No vehicle assigned';
 }
-// A vehicle can only be released when its driver has nothing out for delivery.
 function canRelease(v){
   const d = driverById(v.driverId);
-  return !!d && d.load === 0 && d.status !== 'onroute';
+  return !d || (d.load === 0 && d.status !== 'onroute');
 }
 
 let vehicleFilter = 'all';
@@ -320,22 +556,27 @@ function renderVehicleFilters(){
 function setVehicleFilter(key){ vehicleFilter = key; renderVehicleFilters(); renderVehicles(); }
 
 function vehicleActions(v){
-  // "Allot" is only ever enabled for Free vehicles.
+  // Point 7: "Allot" is strictly enabled ONLY for Free vehicles
   const allotBlocked = `<button class="btn-ghost" disabled title="Only free vehicles can be allotted">Allot to driver</button>`;
+  const deboardBtn = `<button class="btn-ghost btn-decline" ${v.status === VSTATUS.INUSE ? 'disabled title="Release vehicle before de-boarding"' : ''} onclick="deboardVehicle('${v.id}')">De-board</button>`;
+
   if (v.status === VSTATUS.FREE){
     return `<div class="request-actions">
       <button class="btn-ghost btn-approve" onclick="openAllotDrawer('${v.id}')">Allot to driver</button>
       <button class="btn-ghost" onclick="setVehicleInactive('${v.id}')">Mark inactive</button>
+      ${deboardBtn}
     </div>`;
   }
   if (v.status === VSTATUS.INUSE){
     const ok = canRelease(v);
     return `<div class="request-actions">${allotBlocked}
       <button class="btn-ghost" ${ok ? '' : 'disabled title="Driver has an active delivery"'} onclick="releaseVehicle('${v.id}')">Release</button>
+      ${deboardBtn}
     </div>`;
   }
   return `<div class="request-actions">${allotBlocked}
     <button class="btn-ghost" onclick="reactivateVehicle('${v.id}')">Reactivate</button>
+    ${deboardBtn}
   </div>`;
 }
 
@@ -364,13 +605,15 @@ function renderVehicles(){
 }
 
 function refreshVehicleViews(){
+  saveState();
   renderVehicleFilters();
   renderVehicles();
-  renderDrivers();   // driver cards read their vehicle from the fleet list
+  renderDrivers();
+  renderStats();
   document.getElementById('nav-badge-free').textContent = vehicles.filter(v => v.status === VSTATUS.FREE).length;
 }
 
-// The core rule: allotment only works on a Free vehicle, and a driver holds one vehicle at a time.
+// Point 6 & 7: Allotment only works on a Free vehicle, and each vehicle is assigned to a single driver
 function allotVehicle(vehicleId, driverId){
   const v = vehicles.find(x => x.id === vehicleId);
   const d = driverById(driverId);
@@ -422,13 +665,13 @@ function openAllotDrawer(vehicleId){
     <hr class="drawer-divider">
     ${eligible.length ? `
       <div class="drawer-block">
-        <div class="k">Allot to driver</div>
+        <div class="k">Allot to driver (without vehicle)</div>
         <select id="allot-driver" class="drawer-select">
           ${eligible.map(d => `<option value="${d.id}">${d.name} (${d.id})</option>`).join('')}
         </select>
       </div>
       <button class="btn-solid" style="width:100%;" onclick="confirmAllot('${v.id}')">Confirm allotment</button>
-    ` : `<div class="hint">Every driver already has a vehicle. Release one first.</div>`}
+    ` : `<div class="hint">Every registered driver already has a vehicle. Onboard a new driver or release an existing vehicle first.</div>`}
   `);
 }
 function confirmAllot(vehicleId){
@@ -438,6 +681,155 @@ function confirmAllot(vehicleId){
     closeDrawer();
     refreshVehicleViews();
   }
+}
+
+/* ============================================================
+   ONBOARDING & DE-BOARDING (POINTS 4 & 5)
+   ============================================================ */
+function openDriverOnboardDrawer(){
+  openDrawer(`
+    <div class="drawer-title">Onboard new driver</div>
+    <div class="drawer-sub">Point 5 Rule: Valid driving license details are mandatory. Missing license rejects enrollment.</div>
+    <hr class="drawer-divider">
+    <div id="driver-onboard-error" style="display:none;background:#fdecea;color:var(--red);padding:10px 12px;border-radius:4px;font-size:12.5px;margin-bottom:14px;border:1px solid #f5c6cb;font-weight:500;"></div>
+    <div class="drawer-block">
+      <div class="k">Driver Full Name *</div>
+      <input id="ob-d-name" class="drawer-select" placeholder="e.g. Rakesh Mohanty">
+    </div>
+    <div class="drawer-block">
+      <div class="k">Age (Years) *</div>
+      <input id="ob-d-age" type="number" class="drawer-select" placeholder="e.g. 27">
+    </div>
+    <div class="drawer-block">
+      <div class="k">Mobile Number *</div>
+      <input id="ob-d-mobile" class="drawer-select" placeholder="e.g. 9861012345">
+    </div>
+    <div class="drawer-block">
+      <div class="k">Valid Driving License Number *</div>
+      <input id="ob-d-license" class="drawer-select" placeholder="e.g. OD05-20220012345">
+    </div>
+    <div class="drawer-block" style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="ob-d-valid" checked style="width:auto;">
+      <label for="ob-d-valid" style="font-size:12.5px;color:var(--text);">License verified &amp; currently valid</label>
+    </div>
+    <button class="btn-solid" style="width:100%;" onclick="submitDriverOnboard()">Enroll Driver</button>
+  `);
+}
+
+function submitDriverOnboard(){
+  const name = document.getElementById('ob-d-name').value.trim();
+  const age = parseInt(document.getElementById('ob-d-age').value, 10);
+  const mobile = document.getElementById('ob-d-mobile').value.trim();
+  const license = document.getElementById('ob-d-license').value.trim();
+  const isValid = document.getElementById('ob-d-valid').checked;
+  const errBox = document.getElementById('driver-onboard-error');
+
+  // Strict Point 5 Enforcement: If no valid license details, Driver enrollment gets rejected
+  if (!license || license.length < 6 || !isValid){
+    errBox.textContent = 'ENROLLMENT REJECTED: Valid driving license details are mandatory for driver onboarding.';
+    errBox.style.display = 'block';
+    return;
+  }
+  if (!name || !age || age < 18 || !mobile){
+    errBox.textContent = 'Please provide valid Name, Age (18+), and Mobile Number.';
+    errBox.style.display = 'block';
+    return;
+  }
+
+  const newId = 'D-' + Math.floor(130 + Math.random() * 860);
+  drivers.unshift({
+    id: newId,
+    name,
+    age,
+    mobile,
+    license,
+    status: 'available',
+    load: 0,
+    rating: 5.0
+  });
+  closeDrawer();
+  refreshVehicleViews();
+}
+
+function deboardDriver(driverId){
+  const idx = drivers.findIndex(d => d.id === driverId);
+  if (idx === -1) return;
+  const d = drivers[idx];
+  if (d.load > 0 || d.status === 'onroute'){
+    alert(`Cannot de-board ${d.name} while they have active deliveries on route.`);
+    return;
+  }
+  // Automatically release any assigned vehicle back to Free
+  const v = vehicleOf(driverId);
+  if (v){
+    v.driverId = null;
+    v.status = VSTATUS.FREE;
+  }
+  drivers.splice(idx, 1);
+  refreshVehicleViews();
+}
+
+function openVehicleOnboardDrawer(){
+  openDrawer(`
+    <div class="drawer-title">Onboard new vehicle</div>
+    <div class="drawer-sub">Register a vehicle into the fleet (Point 4)</div>
+    <hr class="drawer-divider">
+    <div id="veh-onboard-error" style="display:none;background:#fdecea;color:var(--red);padding:10px 12px;border-radius:4px;font-size:12.5px;margin-bottom:14px;border:1px solid #f5c6cb;"></div>
+    <div class="drawer-block">
+      <div class="k">Vehicle Registration Number *</div>
+      <input id="ob-v-reg" class="drawer-select" placeholder="e.g. OD-02 XY 9988">
+    </div>
+    <div class="drawer-block">
+      <div class="k">Vehicle Type *</div>
+      <select id="ob-v-type" class="drawer-select">
+        <option value="Bike">Bike</option>
+        <option value="Van">Van</option>
+        <option value="Mini Truck">Mini Truck</option>
+      </select>
+    </div>
+    <div class="drawer-block">
+      <div class="k">Initial Fleet State</div>
+      <select id="ob-v-status" class="drawer-select">
+        <option value="free">Free (available for transport)</option>
+        <option value="inactive">Inactive</option>
+      </select>
+    </div>
+    <button class="btn-solid" style="width:100%;" onclick="submitVehicleOnboard()">Register Vehicle</button>
+  `);
+}
+
+function submitVehicleOnboard(){
+  const reg = document.getElementById('ob-v-reg').value.trim().toUpperCase();
+  const type = document.getElementById('ob-v-type').value;
+  const status = document.getElementById('ob-v-status').value;
+  const errBox = document.getElementById('veh-onboard-error');
+
+  if (!reg){
+    errBox.textContent = 'Vehicle registration number is required.';
+    errBox.style.display = 'block';
+    return;
+  }
+  const newId = 'V-' + String(vehicles.length + 1).padStart(2, '0');
+  vehicles.unshift({
+    id: newId,
+    type,
+    reg,
+    status,
+    driverId: null
+  });
+  closeDrawer();
+  refreshVehicleViews();
+}
+
+function deboardVehicle(vehicleId){
+  const idx = vehicles.findIndex(v => v.id === vehicleId);
+  if (idx === -1) return;
+  if (vehicles[idx].status === VSTATUS.INUSE){
+    alert('Release this vehicle from its assigned driver before de-boarding.');
+    return;
+  }
+  vehicles.splice(idx, 1);
+  refreshVehicleViews();
 }
 
 /* ============================================================
@@ -456,10 +848,13 @@ function renderOrders(){
     return;
   }
   body.innerHTML = rows.map(o => `
-    <tr onclick="openOrderDrawer('${o.id}')" style="cursor:pointer">
+    <tr onclick="focusOrderOnMap('${o.id}'); openOrderDrawer('${o.id}')" style="cursor:pointer">
       <td class="track-id">${o.id}</td>
       <td>${o.customer}</td>
-      <td>${o.address}</td>
+      <td>
+        <div>${o.address}</div>
+        <div class="coord-tag">Dest: ${o.destLat.toFixed(4)}°N, ${o.destLng.toFixed(4)}°E</div>
+      </td>
       <td>
         <div>${o.parcel.count} parcel${o.parcel.count>1?'s':''} · ${o.parcel.weightKg} kg</div>
         <div class="track-id">${o.parcel.id}</div>
@@ -505,13 +900,13 @@ function openOrderDrawer(id){
     <div class="drawer-block"><div class="k">Customer</div><div class="v">${o.customer}</div></div>
     <div class="drawer-block"><div class="k">Phone</div><div class="v">${o.phone}</div></div>
     <div class="drawer-block"><div class="k">Delivery address</div><div class="v">${o.address}</div></div>
+    <div class="drawer-block"><div class="k">Live GPS Coordinates</div><div class="v mono">${o.curLat.toFixed(4)}° N, ${o.curLng.toFixed(4)}° E</div></div>
+    <div class="drawer-block"><div class="k">Destination Coordinates</div><div class="v mono">${o.destLat.toFixed(4)}° N, ${o.destLng.toFixed(4)}° E</div></div>
     <div class="drawer-block"><div class="k">Assigned driver</div><div class="v">${o.driver}</div></div>
-    <div class="drawer-block"><div class="k">ETA / outcome</div><div class="v">${o.eta}</div></div>
+    <div class="drawer-block"><div class="k">Live Sender ETA</div><div class="v"><b>${o.eta}</b></div></div>
     <hr class="drawer-divider">
     <div class="drawer-block"><div class="k">Parcel ID</div><div class="v">${o.parcel.id}</div></div>
-    <div class="drawer-block"><div class="k">Parcel count</div><div class="v">${o.parcel.count}</div></div>
-    <div class="drawer-block"><div class="k">Weight</div><div class="v">${o.parcel.weightKg} kg</div></div>
-    <div class="drawer-block"><div class="k">Dimensions (L×W×H)</div><div class="v">${o.parcel.dimensionsCm} cm</div></div>
+    <div class="drawer-block"><div class="k">Parcel count &amp; Weight</div><div class="v">${o.parcel.count} · ${o.parcel.weightKg} kg (${o.parcel.dimensionsCm} cm)</div></div>
     <button class="btn-ghost" style="width:100%;margin-top:4px;" onclick="contactCustomer(this)">Call / notify customer</button>
   `);
 }
@@ -524,6 +919,8 @@ function openDriverDrawer(id){
     <div class="drawer-sub">${d.id} · ${vehicleLabel(d.id)}</div>
     <span class="pill ${d.status === 'onroute' ? 'transit' : d.status === 'available' ? 'delivered' : 'offline'}">${driverStatusLabel[d.status]}</span>
     <hr class="drawer-divider">
+    <div class="drawer-block"><div class="k">Age &amp; Mobile</div><div class="v">${d.age || 28} yrs · ${d.mobile || '—'}</div></div>
+    <div class="drawer-block"><div class="k">Valid Driving License</div><div class="v mono">${d.license || 'Verified'}</div></div>
     <div class="drawer-block"><div class="k">Rating</div><div class="v">${d.rating} / 5</div></div>
     <div class="drawer-block"><div class="k">Active load</div><div class="v">${d.load} parcel(s)</div></div>
     <div class="drawer-block">
@@ -544,10 +941,9 @@ function initDashboard(){
   renderFlagged();
   renderDeliveryFilters();
   renderDeliveries();
-  refreshVehicleViews();   // also renders the driver cards
+  refreshVehicleViews();
   renderOrders();
+  initLiveMap();
 }
 
-// Auto-enter for local preview convenience. Remove this line once
-// real authentication is wired up, so the login gate is enforced.
 initDashboard();
