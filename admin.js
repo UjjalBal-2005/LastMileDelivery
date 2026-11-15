@@ -126,12 +126,11 @@ function initLiveMap(){
   const mapEl = document.getElementById('live-map');
   if (!mapEl || typeof L === 'undefined') return;
 
-  mapInstance = L.map('live-map').setView([20.2961, 85.8245], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18,
-    attribution: '© OpenStreetMap'
+ mapInstance = L.map('live-map', { attributionControl: false }).setView([20.2961, 85.8245], 12);
+  L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+    maxZoom: 20,
+    subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
   }).addTo(mapInstance);
-
   syncMapMarkers();
   renderMapFeed();
   updateTrackerCard();
