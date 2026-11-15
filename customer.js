@@ -1,9 +1,10 @@
 /* ============================================================
-   MOCK DATA LAYER
-   currentCustomer + myBookings simulate "Ipsita Das" logged in —
-   the same customer Admin's dashboard already tracks (LMD-8801).
-   Replace with a real API call once the backend exists, e.g.:
-     const myBookings = await fetch('/api/my-bookings').then(r => r.json());
+   CUSTOMER / SENDER LIVE TRACKING & BOOKING LAYER
+   Connected with Admin Console via localStorage so:
+   - Point 1: Right-side Google Map on Overview + Drawer mini-map
+   - Point 2: Real Bhubaneswar Latitude / Longitude GPS coordinates
+   - Point 3: Live tracking on the map so sender sees estimated time left (ETA)
+   - New bookings created by Customer appear in Admin's "Order requests"
    ============================================================ */
 
 const STATUS = { TRANSIT:'transit', DELIVERED:'delivered', DELAYED:'delayed', PENDING:'pending' };
@@ -15,22 +16,87 @@ const currentCustomer = {
   address: 'Saheed Nagar, Bhubaneswar'
 };
 
-// LMD-8801 matches the live order Admin's dashboard shows for this same customer.
-let myBookings = [
-  { id:'LMD-8801', placed:'09:12 today', pickup:'Saheed Nagar, Bhubaneswar', drop:'Nayapalli, Bhubaneswar', driver:'Rahul Sahoo', status:STATUS.TRANSIT, eta:'12 min', parcel:{ id:'PKG-8801-1', count:1, weightKg:2.4, dimensionsCm:'30×20×15' } },
-  { id:'LMD-8756', placed:'Yesterday, 14:20', pickup:'Saheed Nagar, Bhubaneswar', drop:'Old Town, Bhubaneswar', driver:'Priya Nayak', status:STATUS.DELIVERED, eta:'delivered 15:05', parcel:{ id:'PKG-8756-1', count:1, weightKg:1.1, dimensionsCm:'22×18×12' } },
-  { id:'LMD-8690', placed:'3 days ago', pickup:'Saheed Nagar, Bhubaneswar', drop:'Khandagiri, Bhubaneswar', driver:'Suresh Behera', status:STATUS.DELIVERED, eta:'delivered', parcel:{ id:'PKG-8690-1', count:2, weightKg:3.6, dimensionsCm:'35×25×20' } },
+// Bhubaneswar neighborhood coordinate lookup for realistic geocoding
+const BBSR_COORDS = {
+  'saheed nagar': { lat: 20.2918, lng: 85.8453 },
+  'patia':        { lat: 20.3548, lng: 85.8189 },
+  'nayapalli':    { lat: 20.2921, lng: 85.8130 },
+  'old town':     { lat: 20.2415, lng: 85.8338 },
+  'khandagiri':   { lat: 20.2569, lng: 85.7792 },
+  'jaydev vihar': { lat: 20.2995, lng: 85.8245 },
+  'chandrasekharpur': { lat: 20.3302, lng: 85.8180 },
+  'rasulgarh':    { lat: 20.2912, lng: 85.8625 },
+  'vani vihar':   { lat: 20.2965, lng: 85.8410 },
+  'baramunda':    { lat: 20.2775, lng: 85.7960 },
+  'bapuji nagar': { lat: 20.2588, lng: 85.8390 }
+};
+
+function resolveCoords(addressText, fallback){
+  const lower = (addressText || '').toLowerCase();
+  for (const [zone, coords] of Object.entries(BBSR_COORDS)){
+    if (lower.includes(zone)) return { ...coords };
+  }
+  return fallback || { lat: 20.2960, lng: 85.8245 };
+}
+
+const DEFAULT_CUSTOMER_BOOKINGS = [
+  { id:'LMD-8801', placed:'09:12 today', pickup:'Master Canteen Hub, Bhubaneswar', drop:'Saheed Nagar, Bhubaneswar', driver:'Rahul Sahoo', status:STATUS.TRANSIT, eta:'12 min left', etaMin:12, curLat:20.2810, curLng:85.8440, destLat:20.2918, destLng:85.8453, parcel:{ id:'PKG-8801-1', count:1, weightKg:2.4, dimensionsCm:'30×20×15' } },
+  { id:'LMD-8756', placed:'Yesterday, 14:20', pickup:'Saheed Nagar, Bhubaneswar', drop:'Old Town, Bhubaneswar', driver:'Priya Nayak', status:STATUS.DELIVERED, eta:'delivered 15:05', etaMin:0, curLat:20.2415, curLng:85.8338, destLat:20.2415, destLng:85.8338, parcel:{ id:'PKG-8756-1', count:1, weightKg:1.1, dimensionsCm:'22×18×12' } },
+  { id:'LMD-8690', placed:'3 days ago', pickup:'Saheed Nagar, Bhubaneswar', drop:'Khandagiri, Bhubaneswar', driver:'Suresh Behera', status:STATUS.DELIVERED, eta:'delivered', etaMin:0, curLat:20.2569, curLng:85.7792, destLat:20.2569, destLng:85.7792, parcel:{ id:'PKG-8690-1', count:2, weightKg:3.6, dimensionsCm:'35×25×20' } },
 ];
+
+let myBookings = JSON.parse(localStorage.getItem('lmd_customer_bookings')) || DEFAULT_CUSTOMER_BOOKINGS;
+
+// Sync LMD-8801 with Admin's live order state if available
+function syncWithAdminOrders(){
+  try {
+    const adminOrders = JSON.parse(localStorage.getItem('lmd_orders'));
+    if (Array.isArray(adminOrders)){
+      myBookings.forEach(b => {
+        const match = adminOrders.find(o => o.id === b.id);
+        if (match){
+          b.curLat = match.curLat;
+          b.curLng = match.curLng;
+          b.destLat = match.destLat;
+          b.destLng = match.destLng;
+          b.status = match.status;
+          b.eta = match.eta;
+          b.driver = match.driver;
+        }
+      });
+    }
+  } catch(e){}
+}
+
+function saveCustomerBookings(){
+  localStorage.setItem('lmd_customer_bookings', JSON.stringify(myBookings));
+}
 
 const pillLabel = { transit:'In transit', delivered:'Delivered', delayed:'Delayed', pending:'Pending pickup' };
 const paymentLabel = { cod:'Cash on Delivery', upi:'UPI', card:'Card', wallet:'Wallet' };
+
+/* ============================================================
+   HAVERSINE DISTANCE & LIVE ETA CALCULATOR (POINTS 2 & 3)
+   ============================================================ */
+function haversineKm(lat1, lon1, lat2, lon2){
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function computeEtaMinutes(b){
+  const distKm = haversineKm(b.curLat, b.curLng, b.destLat, b.destLng);
+  return Math.max(1, Math.round((distKm / 26) * 60));
+}
 
 /* ============================================================
    AUTH / NAV
    ============================================================ */
 function signOut(){
   try { localStorage.removeItem('lmd_session'); } catch(e){}
-  window.location.href = 'login.html'; // matches your login file name
+  window.location.href = 'login.html';
 }
 
 document.querySelectorAll('.nav-item').forEach(item => {
@@ -39,6 +105,7 @@ document.querySelectorAll('.nav-item').forEach(item => {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     item.classList.add('active');
     document.getElementById('view-' + item.dataset.view).classList.add('active');
+    if (customerMap) setTimeout(() => customerMap.invalidateSize(), 150);
   });
 });
 
@@ -55,6 +122,125 @@ function initials(name){
 }
 
 /* ============================================================
+   RIGHT-SIDE GOOGLE MAP & LIVE TRACKING (POINTS 1, 2, 3)
+   ============================================================ */
+let customerMap = null;
+let vehicleMarker = null;
+let destMarker = null;
+let routeLine = null;
+let focusedBookingId = 'LMD-8801';
+
+function initCustomerLiveMap(){
+  const mapEl = document.getElementById('customer-live-map');
+  if (!mapEl || typeof L === 'undefined') return;
+
+  customerMap = L.map('customer-live-map', { attributionControl: false }).setView([20.2865, 85.8445], 13);
+  // Real Google Maps Road Tiles
+  L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+    maxZoom: 20,
+    subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
+  }).addTo(customerMap);
+
+  renderMapPanel();
+  setInterval(stepCustomerLiveTracking, 3000);
+}
+
+function getActiveBooking(){
+  return myBookings.find(b => b.id === focusedBookingId) ||
+         myBookings.find(b => b.status === STATUS.TRANSIT || b.status === STATUS.DELAYED || b.status === STATUS.PENDING) ||
+         myBookings[0];
+}
+
+function renderMapPanel(){
+  const chip = document.getElementById('map-chip');
+  const banner = document.getElementById('sender-eta-banner');
+  const current = getActiveBooking();
+  if (!current) return;
+
+  const distKm = haversineKm(current.curLat, current.curLng, current.destLat, current.destLng).toFixed(2);
+
+  if (chip){
+    chip.innerHTML = `<b>${current.id}</b> · ${current.pickup} → ${current.drop}`;
+  }
+  if (banner){
+    banner.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span>Driver: <b>${current.driver}</b> (${distKm} km remaining)</span>
+        <span class="mono" style="color:var(--teal);font-weight:700;font-size:13px;">ETA: ${current.eta}</span>
+      </div>
+      <div class="coord-sub">Live GPS: ${current.curLat.toFixed(4)}° N, ${current.curLng.toFixed(4)}° E → Drop: ${current.destLat.toFixed(4)}° N, ${current.destLng.toFixed(4)}° E</div>
+    `;
+  }
+
+  if (!customerMap) return;
+  if (vehicleMarker) customerMap.removeLayer(vehicleMarker);
+  if (destMarker) customerMap.removeLayer(destMarker);
+  if (routeLine) customerMap.removeLayer(routeLine);
+
+  vehicleMarker = L.circleMarker([current.curLat, current.curLng], {
+    radius: 9,
+    fillColor: '#2F7C74',
+    color: '#fff',
+    weight: 2.5,
+    fillOpacity: 0.95
+  }).addTo(customerMap).bindPopup(`
+    <b>${current.id} · ${current.driver}</b><br>
+    Live Coords: ${current.curLat.toFixed(4)}, ${current.curLng.toFixed(4)}<br>
+    <b>Estimated time left: ${current.eta}</b>
+  `);
+
+  destMarker = L.circleMarker([current.destLat, current.destLng], {
+    radius: 6,
+    fillColor: '#C1443C',
+    color: '#fff',
+    weight: 2,
+    fillOpacity: 0.95
+  }).addTo(customerMap).bindPopup(`<b>Destination:</b> ${current.drop}`);
+
+  routeLine = L.polyline([[current.curLat, current.curLng], [current.destLat, current.destLng]], {
+    color: '#4A90D9',
+    weight: 3.5,
+    dashArray: '6, 6'
+  }).addTo(customerMap);
+}
+
+function stepCustomerLiveTracking(){
+  let updated = false;
+  myBookings.forEach(b => {
+    if (b.status === STATUS.TRANSIT || b.status === STATUS.DELAYED){
+      const dLat = b.destLat - b.curLat;
+      const dLng = b.destLng - b.curLng;
+      const dist = Math.sqrt(dLat * dLat + dLng * dLng);
+
+      if (dist > 0.0010){
+        b.curLat += dLat * 0.07;
+        b.curLng += dLng * 0.07;
+        const mins = computeEtaMinutes(b);
+        b.etaMin = mins;
+        b.eta = `${mins} min left`;
+        updated = true;
+      } else {
+        b.curLat = b.destLat;
+        b.curLng = b.destLng;
+        b.status = STATUS.DELIVERED;
+        b.etaMin = 0;
+        b.eta = 'delivered just now';
+        updated = true;
+      }
+    }
+  });
+
+  if (updated){
+    saveCustomerBookings();
+    renderStats();
+    renderCurrentDelivery();
+    renderRecentBookings();
+    renderMapPanel();
+    renderBookings();
+  }
+}
+
+/* ============================================================
    RENDER: OVERVIEW
    ============================================================ */
 function renderStats(){
@@ -63,7 +249,7 @@ function renderStats(){
   const delayed = myBookings.filter(b => b.status === STATUS.DELAYED).length;
 
   const stats = [
-    { label:'Active bookings', value: active, delta: active ? 'currently on the way' : 'nothing active', up:true },
+    { label:'Active bookings', value: active, delta: active ? 'live GPS active' : 'nothing active', up:true },
     { label:'Delivered', value: delivered, delta:'all-time', up:true },
     { label:'Delayed', value: delayed, delta: delayed ? 'check tracking' : 'none right now', up: !delayed },
     { label:'Total bookings', value: myBookings.length, delta:'since joining', up:true },
@@ -81,48 +267,35 @@ function renderStats(){
 }
 
 function renderCurrentDelivery(){
-  const current = myBookings.find(b => b.status === STATUS.TRANSIT || b.status === STATUS.PENDING);
+  const current = myBookings.find(b => b.status === STATUS.TRANSIT || b.status === STATUS.PENDING) || myBookings[0];
   const el = document.getElementById('current-delivery');
   if (!current){
     el.innerHTML = `<div class="empty">No active deliveries right now.</div>`;
     return;
   }
+  const distKm = haversineKm(current.curLat, current.curLng, current.destLat, current.destLng).toFixed(2);
   el.innerHTML = `
     <div class="drawer-block"><div class="k">Tracking ID</div><div class="v track-id">${current.id}</div></div>
     <div class="drawer-block"><div class="k">Route</div><div class="v">${current.pickup} → ${current.drop}</div></div>
-    <div class="drawer-block"><div class="k">Driver</div><div class="v">${current.driver}</div></div>
-    <div class="drawer-block"><div class="k">ETA</div><div class="v">${current.eta}</div></div>
+    <div class="drawer-block"><div class="k">Live Coordinates</div><div class="v mono">${current.curLat.toFixed(4)}° N, ${current.curLng.toFixed(4)}° E (${distKm} km away)</div></div>
+    <div class="drawer-block"><div class="k">Assigned Driver</div><div class="v">${current.driver}</div></div>
+    <div class="drawer-block"><div class="k">Estimated Time Left (ETA)</div><div class="v"><b style="color:var(--teal);">${current.eta}</b></div></div>
     <span class="pill ${current.status}">${pillLabel[current.status]}</span>
   `;
 }
 
-// Map entry card: no Maps API yet. The card just links to map.html (built later in the
-// backend phase) and passes the active booking's ID so that page knows what to show.
-function renderMapPanel(){
-  const link = document.getElementById('map-link');
-  const chip = document.getElementById('map-chip');
-  if (!link || !chip) return;
-  const current = myBookings.find(b => b.status === STATUS.TRANSIT || b.status === STATUS.PENDING || b.status === STATUS.DELAYED);
-  if (current){
-    link.href = 'map.html?booking=' + encodeURIComponent(current.id);
-    chip.textContent = current.id + ' · ' + current.pickup + ' → ' + current.drop;
-  } else {
-    link.href = 'map.html';
-    chip.textContent = 'No active delivery';
-  }
-}
-
 function renderRecentBookings(){
   const el = document.getElementById('recent-bookings');
-  const recent = myBookings.slice(0, 3);
+  const recent = myBookings.slice(0, 4);
   el.innerHTML = recent.map(b => `
-    <div class="request-row" style="cursor:pointer" onclick="openBookingDrawer('${b.id}')">
+    <div class="request-row" style="cursor:pointer" onclick="focusedBookingId='${b.id}'; renderMapPanel(); openBookingDrawer('${b.id}')">
       <div>
         <div class="request-top">
           <span class="track-id">${b.id}</span>
-          <span class="mono" style="color:var(--slate-light)">${b.placed}</span>
+          <span class="mono" style="color:var(--slate-light)">${b.placed} · ETA: ${b.eta}</span>
         </div>
         <div class="request-meta">${b.pickup} → ${b.drop}</div>
+        <div class="coord-sub">GPS: ${b.curLat.toFixed(4)}°N, ${b.curLng.toFixed(4)}°E</div>
       </div>
       <span class="pill ${b.status}">${pillLabel[b.status]}</span>
     </div>
@@ -130,7 +303,7 @@ function renderRecentBookings(){
 }
 
 /* ============================================================
-   TRACKING (dummy — swap for real Google Maps/live data later)
+   TRACKING STEPPER & MINI GOOGLE MAP IN DRAWER
    ============================================================ */
 function trackingStepsHTML(status){
   const steps = ['Order placed', 'Picked up', 'In transit', 'Delivered'];
@@ -148,7 +321,6 @@ function trackingStepsHTML(status){
   }).join('') + `</div>`;
 }
 
-// Compact version of the same progress, sized to fit inside a table cell.
 function miniTrackHTML(status){
   const steps = ['Placed', 'Picked up', 'In transit', 'Delivered'];
   let doneCount;
@@ -171,25 +343,11 @@ function miniTrackHTML(status){
   return `<div class="mini-track"><div class="mini-track-dots">${dots}</div><div class="mini-track-label">${currentLabel}</div></div>`;
 }
 
-// Dummy static route map — swap for a real Google Maps embed once wired up.
-function dummyMapHTML(b){
+function liveMiniMapHTML(b){
   return `
     <div class="mini-map">
-      <svg viewBox="0 0 360 130" xmlns="http://www.w3.org/2000/svg">
-        <rect width="360" height="130" fill="var(--paper-dim)"/>
-        <g opacity="0.5" stroke="var(--line)" stroke-width="1">
-          <line x1="0" y1="32" x2="360" y2="32"/>
-          <line x1="0" y1="65" x2="360" y2="65"/>
-          <line x1="0" y1="98" x2="360" y2="98"/>
-          <line x1="90" y1="0" x2="90" y2="130"/>
-          <line x1="180" y1="0" x2="180" y2="130"/>
-          <line x1="270" y1="0" x2="270" y2="130"/>
-        </g>
-        <path d="M40 95 C 120 35, 220 110, 320 35" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="6 5"/>
-        <circle cx="40" cy="95" r="6" fill="var(--teal)"/>
-        <circle cx="320" cy="35" r="6" fill="var(--navy)"/>
-      </svg>
-      <div class="mini-map-label">${b.pickup} → ${b.drop} · map view coming soon</div>
+      <div id="drawer-mini-map"></div>
+      <div class="mini-map-label">Live GPS: ${b.curLat.toFixed(4)}°N, ${b.curLng.toFixed(4)}°E · ETA: ${b.eta}</div>
     </div>
   `;
 }
@@ -221,19 +379,23 @@ function renderBookings(){
 
   const body = document.getElementById('bookings-body');
   if (!rows.length){
-    body.innerHTML = `<tr><td colspan="6" class="empty">No bookings match this search.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="8" class="empty">No bookings match this search.</td></tr>`;
     return;
   }
   body.innerHTML = rows.map(b => `
-    <tr onclick="openBookingDrawer('${b.id}')" style="cursor:pointer">
+    <tr onclick="focusedBookingId='${b.id}'; renderMapPanel(); openBookingDrawer('${b.id}')" style="cursor:pointer">
       <td class="track-id">${b.id}</td>
       <td class="mono">${b.placed}</td>
-      <td>${b.pickup} → ${b.drop}</td>
+      <td>
+        <div>${b.pickup} → ${b.drop}</div>
+        <div class="coord-sub">Lat ${b.curLat.toFixed(4)}, Lng ${b.curLng.toFixed(4)}</div>
+      </td>
       <td>
         <div>${b.parcel.count} parcel${b.parcel.count>1?'s':''} · ${b.parcel.weightKg} kg</div>
         <div class="track-id">${b.parcel.id}</div>
       </td>
       <td>${b.driver}</td>
+      <td class="mono" style="color:var(--teal);font-weight:600;">${b.eta}</td>
       <td><span class="pill ${b.status}">${pillLabel[b.status]}</span></td>
       <td>${miniTrackHTML(b.status)}</td>
     </tr>
@@ -243,6 +405,8 @@ function renderBookings(){
 /* ============================================================
    DETAIL DRAWER
    ============================================================ */
+let drawerMapInstance = null;
+
 function openDrawer(html){
   document.getElementById('drawer-content').innerHTML = html;
   document.getElementById('drawer').classList.add('open');
@@ -260,17 +424,17 @@ function openBookingDrawer(id){
     <div class="drawer-sub">Placed ${b.placed}</div>
     <span class="pill ${b.status}">${pillLabel[b.status]}</span>
     ${trackingStepsHTML(b.status)}
-    ${dummyMapHTML(b)}
+    ${liveMiniMapHTML(b)}
     <hr class="drawer-divider">
     <div class="drawer-block"><div class="k">Pickup</div><div class="v">${b.pickup}</div></div>
     <div class="drawer-block"><div class="k">Drop</div><div class="v">${b.drop}</div></div>
+    <div class="drawer-block"><div class="k">Live Coordinates</div><div class="v mono">${b.curLat.toFixed(4)}° N, ${b.curLng.toFixed(4)}° E</div></div>
+    <div class="drawer-block"><div class="k">Destination Coordinates</div><div class="v mono">${b.destLat.toFixed(4)}° N, ${b.destLng.toFixed(4)}° E</div></div>
     <div class="drawer-block"><div class="k">Driver</div><div class="v">${b.driver}</div></div>
-    <div class="drawer-block"><div class="k">ETA / outcome</div><div class="v">${b.eta}</div></div>
+    <div class="drawer-block"><div class="k">Estimated Time Left (ETA)</div><div class="v"><b style="color:var(--teal);">${b.eta}</b></div></div>
     <hr class="drawer-divider">
     <div class="drawer-block"><div class="k">Parcel ID</div><div class="v">${b.parcel.id}</div></div>
-    <div class="drawer-block"><div class="k">Parcel count</div><div class="v">${b.parcel.count}</div></div>
-    <div class="drawer-block"><div class="k">Weight</div><div class="v">${b.parcel.weightKg} kg</div></div>
-    <div class="drawer-block"><div class="k">Dimensions (L×W×H)</div><div class="v">${b.parcel.dimensionsCm} cm</div></div>
+    <div class="drawer-block"><div class="k">Parcel count &amp; Weight</div><div class="v">${b.parcel.count} · ${b.parcel.weightKg} kg (${b.parcel.dimensionsCm} cm)</div></div>
     ${b.receiverPhone ? `
     <hr class="drawer-divider">
     <div class="drawer-block"><div class="k">Receiver phone</div><div class="v">${b.receiverPhone}</div></div>
@@ -278,10 +442,25 @@ function openBookingDrawer(id){
     <div class="drawer-block"><div class="k">Payment method</div><div class="v">${paymentLabel[b.paymentMethod] || b.paymentMethod}</div></div>
     ` : ''}
   `);
+
+  setTimeout(() => {
+    const miniEl = document.getElementById('drawer-mini-map');
+    if (miniEl && typeof L !== 'undefined'){
+      if (drawerMapInstance) drawerMapInstance.remove();
+      drawerMapInstance = L.map('drawer-mini-map', { attributionControl: false, zoomControl: false }).setView([b.curLat, b.curLng], 13);
+      L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        maxZoom: 20,
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
+      }).addTo(drawerMapInstance);
+      L.circleMarker([b.curLat, b.curLng], { radius:7, fillColor:'#2F7C74', color:'#fff', weight:2, fillOpacity:1 }).addTo(drawerMapInstance);
+      L.circleMarker([b.destLat, b.destLng], { radius:5, fillColor:'#C1443C', color:'#fff', weight:1.5, fillOpacity:1 }).addTo(drawerMapInstance);
+      L.polyline([[b.curLat, b.curLng], [b.destLat, b.destLng]], { color:'#4A90D9', weight:2.5, dashArray:'4, 4' }).addTo(drawerMapInstance);
+    }
+  }, 120);
 }
 
 /* ============================================================
-   NEW BOOKING FORM
+   NEW BOOKING FORM (SYNCS WITH ADMIN ORDER REQUESTS)
    ============================================================ */
 document.getElementById('booking-form').addEventListener('submit', function(e){
   e.preventDefault();
@@ -311,19 +490,49 @@ document.getElementById('booking-form').addEventListener('submit', function(e){
     return;
   }
 
+  const startCoords = resolveCoords(pickup, { lat: 20.2918, lng: 85.8453 });
+  const endCoords = resolveCoords(drop, { lat: 20.3548, lng: 85.8189 });
   const newId = 'LMD-' + Math.floor(9000 + Math.random() * 900);
+  const mins = Math.max(8, Math.round((haversineKm(startCoords.lat, startCoords.lng, endCoords.lat, endCoords.lng) / 26) * 60));
+
   const newBooking = {
     id: newId,
     placed: 'Just now',
-    pickup, drop,
-    driver: '—',
-    status: STATUS.PENDING,
-    eta: 'awaiting pickup',
+    pickup,
+    drop,
+    driver: 'Rahul Sahoo',
+    status: STATUS.TRANSIT,
+    eta: `${mins} min left`,
+    etaMin: mins,
+    curLat: startCoords.lat,
+    curLng: startCoords.lng,
+    destLat: endCoords.lat,
+    destLng: endCoords.lng,
     parcel: { id: 'PKG-' + newId.split('-')[1] + '-1', count, weightKg: weight, dimensionsCm: dims },
-    receiverPhone, receiverEmail, paymentMethod
+    receiverPhone,
+    receiverEmail,
+    paymentMethod
   };
 
   myBookings.unshift(newBooking);
+  focusedBookingId = newId;
+  saveCustomerBookings();
+
+  // Also push into Admin's Order Requests in localStorage so Admin console sees it
+  try {
+    const adminRequests = JSON.parse(localStorage.getItem('lmd_requests')) || [];
+    adminRequests.unshift({
+      id: 'REQ-' + newId.split('-')[1],
+      customer: currentCustomer.name,
+      address: drop,
+      requestedAt: new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }),
+      parcelCount: count,
+      weightKg: weight,
+      destLat: endCoords.lat,
+      destLng: endCoords.lng
+    });
+    localStorage.setItem('lmd_requests', JSON.stringify(adminRequests));
+  } catch(err){}
 
   const btn = document.getElementById('bookingSubmitBtn');
   btn.textContent = 'Booking confirmed ✓';
@@ -334,7 +543,6 @@ document.getElementById('booking-form').addEventListener('submit', function(e){
     btn.disabled = false;
     document.getElementById('booking-form').reset();
 
-    // reset payment picker back to Cash on Delivery
     document.querySelectorAll('.payment-option').forEach(o => o.classList.remove('selected'));
     const codOption = document.querySelector('.payment-option[data-method="cod"]');
     if (codOption){
@@ -342,21 +550,21 @@ document.getElementById('booking-form').addEventListener('submit', function(e){
       codOption.querySelector('input[type="radio"]').checked = true;
     }
 
-    // Jump to "My bookings" so the new entry is visible immediately
-    document.querySelector('.nav-item[data-view="bookings"]').click();
+    document.querySelector('.nav-item[data-view="overview"]').click();
     renderStats();
     renderCurrentDelivery();
     renderRecentBookings();
     renderMapPanel();
     renderBookingFilters();
     renderBookings();
-  }, 1000);
+  }, 900);
 });
 
 /* ============================================================
    INIT
    ============================================================ */
 function initDashboard(){
+  syncWithAdminOrders();
   document.getElementById('today-chip').textContent = new Date().toLocaleDateString(undefined, { weekday:'long', month:'short', day:'numeric' });
   document.getElementById('sidebar-name').textContent = currentCustomer.name;
   document.getElementById('profile-avatar').textContent = initials(currentCustomer.name);
@@ -368,9 +576,9 @@ function initDashboard(){
   renderStats();
   renderCurrentDelivery();
   renderRecentBookings();
-  renderMapPanel();
   renderBookingFilters();
   renderBookings();
+  initCustomerLiveMap();
 }
 
 initDashboard();

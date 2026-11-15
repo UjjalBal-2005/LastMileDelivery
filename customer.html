@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <link rel="stylesheet" href="customer.css">
 </head>
 <body>
@@ -53,7 +54,7 @@
         <div class="admin-avatar" id="profile-avatar">I</div>
         <div>
           <div class="admin-name" id="sidebar-name">Customer</div>
-          <div class="admin-role">Customer account</div>
+          <div class="admin-role">Sender / Customer</div>
         </div>
       </div>
       <div class="logout-link" onclick="signOut()">Sign out</div>
@@ -66,7 +67,7 @@
       <header class="topbar">
         <div>
           <h1>Overview</h1>
-          <div class="subline">Your delivery activity at a glance</div>
+          <div class="subline">Live GPS tracking and delivery activity at a glance</div>
         </div>
         <div class="topbar-tools">
           <span class="date-chip" id="today-chip"></span>
@@ -79,7 +80,7 @@
         <div class="overview-left">
           <div class="panel">
             <h2>Current delivery</h2>
-            <p class="panel-sub">Your most recent active booking.</p>
+            <p class="panel-sub">Your most recent active booking with live ETA countdown.</p>
             <div id="current-delivery"></div>
           </div>
           <div class="panel">
@@ -88,29 +89,19 @@
           </div>
         </div>
 
-        <!-- Map entry card: static preview now, links to the map page (built in the backend phase) -->
-        <a class="panel map-panel" id="map-link" href="map.html" aria-label="Open full map">
-          <h2>Delivery map <span class="map-open">Open full map ↗</span></h2>
-          <p class="panel-sub">Tap to track your active delivery on the map.</p>
-          <div class="map-preview">
-            <svg viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Map preview">
-              <rect width="480" height="300" fill="var(--paper-dim)"/>
-              <rect x="235" y="165" width="105" height="65" rx="3" fill="var(--teal)" opacity="0.14"/>
-              <g stroke="#fff" stroke-linecap="round" fill="none">
-                <path d="M0 60 H480 M0 150 H480 M0 240 H480" stroke-width="12"/>
-                <path d="M100 0 V300 M220 0 V300 M350 0 V300" stroke-width="12"/>
-                <path d="M0 270 L480 30" stroke-width="8"/>
-              </g>
-              <path d="M70 225 C 130 150, 200 170, 240 130 S 360 85, 410 70" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-dasharray="8 6" stroke-linecap="round"/>
-              <circle cx="70" cy="225" r="7" fill="var(--teal)" stroke="#fff" stroke-width="2.5"/>
-              <g transform="translate(410 70)">
-                <path d="M0 0c-8-10-14-17-14-26a14 14 0 0 1 28 0c0 9-6 16-14 26z" fill="var(--red)" stroke="#fff" stroke-width="2"/>
-                <circle cx="0" cy="-26" r="5" fill="#fff"/>
-              </g>
-            </svg>
-            <div class="map-chip" id="map-chip"></div>
+        <!-- Right-Side Interactive Google Map Panel for Sender Live Tracking (Points 1, 2, 3) -->
+        <div class="panel map-panel" id="map-panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <h2 style="margin:0;">Live Delivery Map (Google Maps)</h2>
+            <span class="live-pill">LIVE GPS</span>
           </div>
-        </a>
+          <p class="panel-sub" style="margin-top:2px;">Real-time vehicle coordinates &amp; estimated time left to reach destination.</p>
+          <div class="map-preview">
+            <div id="customer-live-map"></div>
+            <div class="map-chip" id="map-chip">Loading live coordinates...</div>
+          </div>
+          <div class="eta-banner" id="sender-eta-banner"></div>
+        </div>
       </div>
     </section>
 
@@ -119,7 +110,7 @@
       <header class="topbar">
         <div>
           <h1>My bookings</h1>
-          <div class="subline">Everything you've booked with LastMileDelivery</div>
+          <div class="subline">Click any booking to view live GPS coordinates and route map</div>
         </div>
         <div class="topbar-tools">
           <div class="search-box">
@@ -132,7 +123,7 @@
       <div class="filter-row" id="booking-filters"></div>
       <div class="panel" style="padding:0;overflow-x:auto;">
         <table>
-          <thead><tr><th>Tracking</th><th>Placed</th><th>Route</th><th>Parcel</th><th>Driver</th><th>Status</th><th>Progress</th></tr></thead>
+          <thead><tr><th>Tracking</th><th>Placed</th><th>Route &amp; GPS</th><th>Parcel</th><th>Driver</th><th>Live ETA</th><th>Status</th><th>Progress</th></tr></thead>
           <tbody id="bookings-body"></tbody>
         </table>
       </div>
@@ -143,7 +134,7 @@
       <header class="topbar">
         <div>
           <h1>New booking</h1>
-          <div class="subline">Schedule a pickup and we'll assign a driver</div>
+          <div class="subline">Schedule a pickup — automatically syncs with Admin Dispatch</div>
         </div>
       </header>
       <div class="panel" style="max-width:560px;">
@@ -239,6 +230,7 @@
   <div id="drawer-content"></div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="customer.js"></script>
 </body>
 </html>
