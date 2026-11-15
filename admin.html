@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LastMileDelivery — Admin Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<!-- ============ LOGIN GATE (placeholder — wire to your real auth) ============ -->
+
+
+<!-- ============ DASHBOARD SHELL ============ -->
+<div id="app" class="active">
+  <aside>
+    <div class="brand">
+      <div class="glyph">
+        <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
+          <defs>
+            <radialGradient id="wheelGradSide" cx="65%" cy="35%" r="75%">
+              <stop offset="0%" stop-color="#9CC7ED"/>
+              <stop offset="100%" stop-color="#0F1B27"/>
+            </radialGradient>
+          </defs>
+          <rect x="3" y="16" width="22" height="14" rx="2" fill="#1D2733" stroke="#4A90D9" stroke-width="2.6"/>
+          <path d="M25 21h8l7 7v2h-15z" fill="#1D2733" stroke="#4A90D9" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="13" cy="32" r="4" fill="url(#wheelGradSide)" stroke="#0F1B27" stroke-width="1"/>
+          <circle cx="33" cy="32" r="4" fill="url(#wheelGradSide)" stroke="#0F1B27" stroke-width="1"/>
+        </svg>
+      </div>
+      <div class="brand-word">LastMileDelivery</div>
+    </div>
+    <nav>
+      <div class="nav-item active" data-view="overview">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
+        Overview
+      </div>
+      <div class="nav-item" data-view="deliveries">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M3 16v5h5"/><path d="M21 16v5h-5"/><circle cx="12" cy="12" r="3"/></svg>
+        Live deliveries <span class="badge" id="nav-badge-transit">–</span>
+      </div>
+      <div class="nav-item" data-view="drivers">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="7" width="15" height="11" rx="1"/><path d="M16 10h3l3 3v5h-6"/><circle cx="6" cy="20" r="1.6"/><circle cx="17.5" cy="20" r="1.6"/></svg>
+        Drivers
+      </div>
+      <div class="nav-item" data-view="vehicles">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13l2-5h14l2 5v5H3z"/><circle cx="7.5" cy="18" r="1.6"/><circle cx="16.5" cy="18" r="1.6"/></svg>
+        Vehicles <span class="badge" id="nav-badge-free">–</span>
+      </div>
+      <div class="nav-item" data-view="orders">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16l-1.5 9h-13z"/><path d="M4 4l-.5-2H1"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
+        Orders &amp; customers
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="admin-chip">
+        <div class="admin-avatar">A</div>
+        <div>
+          <div class="admin-name">Admin</div>
+          <div class="admin-role">Operations · full access</div>
+        </div>
+      </div>
+      <div class="logout-link" onclick="signOut()">Sign out</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ===== OVERVIEW ===== -->
+    <section class="view active" id="view-overview">
+      <header class="topbar">
+        <div>
+          <h1>Overview</h1>
+          <div class="subline">Network status across all active zones</div>
+        </div>
+        <div class="topbar-tools">
+          <span class="date-chip" id="today-chip"></span>
+        </div>
+      </header>
+
+      <div class="stat-strip" id="stat-strip"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Order requests <span class="count-badge" id="request-count">0</span></h2>
+          <p class="panel-sub">New requests awaiting dispatch approval.</p>
+          <div id="request-list"></div>
+        </div>
+        <div class="panel">
+          <h2>Fleet status breakdown</h2>
+          <div class="donut-wrap">
+            <div id="donut"></div>
+            <div class="legend" id="donut-legend"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Needs attention</h2>
+        <p class="panel-sub">Deliveries that are delayed or still waiting to be picked up.</p>
+        <table>
+          <thead><tr><th>Tracking</th><th>Customer</th><th>Driver</th><th>ETA / delay</th><th>Status</th></tr></thead>
+          <tbody id="flagged-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== LIVE DELIVERIES ===== -->
+    <section class="view" id="view-deliveries">
+      <header class="topbar">
+        <div>
+          <h1>Live deliveries</h1>
+          <div class="subline">Every order currently out with a driver or awaiting pickup</div>
+        </div>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="delivery-search" placeholder="Search tracking ID or customer" oninput="renderDeliveries()">
+          </div>
+        </div>
+      </header>
+      <div class="filter-row" id="delivery-filters"></div>
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table>
+          <thead><tr><th>Tracking</th><th>Customer</th><th>Route</th><th>Driver</th><th>ETA</th><th>Status</th></tr></thead>
+          <tbody id="deliveries-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== DRIVERS ===== -->
+    <section class="view" id="view-drivers">
+      <header class="topbar">
+        <div>
+          <h1>Drivers</h1>
+          <div class="subline">Fleet roster and current load</div>
+        </div>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="driver-search" placeholder="Search driver name" oninput="renderDrivers()">
+          </div>
+        </div>
+      </header>
+      <div class="driver-grid" id="driver-grid"></div>
+    </section>
+
+    <!-- ===== VEHICLES ===== -->
+    <section class="view" id="view-vehicles">
+      <header class="topbar">
+        <div>
+          <h1>Vehicles</h1>
+          <div class="subline">Fleet status and driver allotment. Only free vehicles can be allotted.</div>
+        </div>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="vehicle-search" placeholder="Search registration or driver" oninput="renderVehicles()">
+          </div>
+        </div>
+      </header>
+      <div class="filter-row" id="vehicle-filters"></div>
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table>
+          <thead><tr><th>Vehicle</th><th>Status</th><th>Assigned driver</th><th>Actions</th></tr></thead>
+          <tbody id="vehicles-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== ORDERS ===== -->
+    <section class="view" id="view-orders">
+      <header class="topbar">
+        <div>
+          <h1>Orders &amp; customers</h1>
+          <div class="subline">Full order history across the network</div>
+        </div>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="order-search" placeholder="Search order, customer or address" oninput="renderOrders()">
+          </div>
+        </div>
+      </header>
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table>
+          <thead><tr><th>Order</th><th>Customer</th><th>Address</th><th>Parcel</th><th>Placed</th><th>Driver</th><th>Status</th><th>Contact</th></tr></thead>
+          <tbody id="orders-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Detail drawer, shared across views -->
+<div id="drawer-backdrop" onclick="closeDrawer()"></div>
+<div id="drawer">
+  <div class="drawer-close" onclick="closeDrawer()">&times;</div>
+  <div id="drawer-content"></div>
+</div>
+
+<script src="admin.js"></script>
+</body>
+</html>

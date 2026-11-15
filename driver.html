@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LastMileDelivery — Driver Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<!-- admin.css gives the exact same shell/sidebar/tables/drawer; driver.css only adds what's new -->
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="driver.css">
+</head>
+<body>
+
+<div id="app" class="active">
+  <aside>
+    <div class="brand">
+      <div class="glyph">
+        <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
+          <defs>
+            <radialGradient id="wheelGradSide3" cx="65%" cy="35%" r="75%">
+              <stop offset="0%" stop-color="#9CC7ED"/>
+              <stop offset="100%" stop-color="#0F1B27"/>
+            </radialGradient>
+          </defs>
+          <rect x="3" y="16" width="22" height="14" rx="2" fill="#1D2733" stroke="#4A90D9" stroke-width="2.6"/>
+          <path d="M25 21h8l7 7v2h-15z" fill="#1D2733" stroke="#4A90D9" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="13" cy="32" r="4" fill="url(#wheelGradSide3)" stroke="#0F1B27" stroke-width="1"/>
+          <circle cx="33" cy="32" r="4" fill="url(#wheelGradSide3)" stroke="#0F1B27" stroke-width="1"/>
+        </svg>
+      </div>
+      <div class="brand-word">LastMileDelivery</div>
+    </div>
+    <nav>
+      <div class="nav-item active" data-view="dashboard">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
+        Dashboard <span class="badge" id="nav-badge-requests">–</span>
+      </div>
+      <div class="nav-item" data-view="orders">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16l-1.5 9h-13z"/><path d="M4 4l-.5-2H1"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
+        Orders <span class="badge" id="nav-badge-active">–</span>
+      </div>
+      <div class="nav-item" data-view="profile">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+        Profile
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="admin-chip">
+        <div class="admin-avatar" id="sidebar-avatar">D</div>
+        <div>
+          <div class="admin-name" id="sidebar-name">Driver</div>
+          <div class="admin-role" id="sidebar-role">Driver account</div>
+        </div>
+      </div>
+      <div class="logout-link" onclick="signOut()">Sign out</div>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ===== DASHBOARD ===== -->
+    <section class="view active" id="view-dashboard">
+      <header class="topbar">
+        <div>
+          <h1>Dashboard</h1>
+          <div class="subline">Incoming requests and your status for today</div>
+        </div>
+        <div class="topbar-tools">
+          <span class="date-chip" id="today-chip"></span>
+          <div class="avail-wrap">
+            <span id="avail-label">Offline</span>
+            <label class="switch"><input type="checkbox" id="avail-toggle"><span class="slider"></span></label>
+          </div>
+        </div>
+      </header>
+
+      <div id="dash-banner"></div>
+      <div class="stat-strip" id="stat-strip"></div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Order requests <span class="count-badge" id="request-count">0</span></h2>
+          <p class="panel-sub">Accept or decline new pickups near you.</p>
+          <div id="request-list"></div>
+        </div>
+        <div class="panel">
+          <h2>Vehicle status</h2>
+          <div id="vehicle-panel"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ORDERS ===== -->
+    <section class="view" id="view-orders">
+      <header class="topbar">
+        <div>
+          <h1>Orders</h1>
+          <div class="subline">Your order history and active deliveries</div>
+        </div>
+        <div class="topbar-tools">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A93A1" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="order-search" placeholder="Search order, customer or address" oninput="renderOrders()">
+          </div>
+        </div>
+      </header>
+      <div class="filter-row" id="order-filters"></div>
+      <div class="panel" style="padding:0;overflow-x:auto;">
+        <table>
+          <thead><tr><th>Order</th><th>Date</th><th>Route</th><th>Customer</th><th>Parcel</th><th>Payout</th><th>Status</th></tr></thead>
+          <tbody id="orders-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== PROFILE ===== -->
+    <section class="view" id="view-profile">
+      <header class="topbar">
+        <div>
+          <h1>Profile</h1>
+          <div class="subline">Your details, driving documents and vehicle</div>
+        </div>
+        <div class="topbar-tools" id="profile-tools"></div>
+      </header>
+      <div id="profile-banner"></div>
+      <div id="profile-body"></div>
+    </section>
+  </main>
+</div>
+
+<div id="drawer-backdrop" onclick="closeDrawer()"></div>
+<div id="drawer">
+  <div class="drawer-close" onclick="closeDrawer()">&times;</div>
+  <div id="drawer-content"></div>
+</div>
+
+<script src="driver.js"></script>
+</body>
+</html>
