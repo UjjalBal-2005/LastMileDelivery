@@ -98,13 +98,21 @@ form.addEventListener('submit', function(e) {
       admin: 'admin.html'
     };
 
-    setTimeout(function() {
-      if (pages[currentRole]) {
-        window.location.href = pages[currentRole];
-      } else {
-        loginBtn.textContent = 'Login';
-        loginBtn.disabled = false;
-      }
-    }, 1200);
+    fetch('/api/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ role: currentRole, id: loginId, password: passwordValue })
+})
+  .then(function (res) { return res.json(); })
+  .then(function (data) {
+    if (data.success) {
+      window.location.href = pages[currentRole];
+    } else {
+      localStorage.removeItem('lmd_session');
+      passwordError.textContent = 'Wrong ID or password';
+      loginBtn.textContent = 'Login';
+      loginBtn.disabled = false;
+    }
+  });
   }
 });
