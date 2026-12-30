@@ -624,6 +624,10 @@ function allotVehicle(vehicleId, driverId){
   return true;
 }
 function releaseVehicle(vehicleId){
+  if (vehicleId.startsWith('DBV-')) {
+    send('/api/vehicles/' + vehicleId.slice(4) + '/status', { status: 'free' });
+    return;
+  }
   const v = vehicles.find(x => x.id === vehicleId);
   if (!v || v.status !== VSTATUS.INUSE || !canRelease(v)) return false;
   v.driverId = null;
@@ -632,6 +636,10 @@ function releaseVehicle(vehicleId){
   return true;
 }
 function setVehicleInactive(vehicleId){
+  if (vehicleId.startsWith('DBV-')) {
+    send('/api/vehicles/' + vehicleId.slice(4) + '/status', { status: 'inactive' });
+    return;
+  }
   const v = vehicles.find(x => x.id === vehicleId);
   if (!v || v.status !== VSTATUS.FREE) return false;
   v.status = VSTATUS.INACTIVE;
@@ -639,6 +647,10 @@ function setVehicleInactive(vehicleId){
   return true;
 }
 function reactivateVehicle(vehicleId){
+  if (vehicleId.startsWith('DBV-')) {
+    send('/api/vehicles/' + vehicleId.slice(4) + '/status', { status: 'free' });
+    return;
+  }
   const v = vehicles.find(x => x.id === vehicleId);
   if (!v || v.status !== VSTATUS.INACTIVE) return false;
   v.status = VSTATUS.FREE;
@@ -676,6 +688,11 @@ function openAllotDrawer(vehicleId){
 function confirmAllot(vehicleId){
   const sel = document.getElementById('allot-driver');
   if (!sel) return;
+  if (vehicleId.startsWith('DBV-')) {
+    send('/api/vehicles/' + vehicleId.slice(4) + '/allot',
+      { driverId: sel.value.replace('DB-', '') });
+    return;
+  }
   if (allotVehicle(vehicleId, sel.value)){
     closeDrawer();
     refreshVehicleViews();
@@ -781,7 +798,7 @@ function openVehicleOnboardDrawer(){
       <select id="ob-v-type" class="drawer-select">
         <option value="Bike">Bike</option>
         <option value="Van">Van</option>
-        <option value="Mini Truck">Mini Truck</option>
+        <option value="Mini truck">Mini truck</option>
       </select>
     </div>
     <div class="drawer-block">
@@ -806,19 +823,14 @@ function submitVehicleOnboard(){
     errBox.style.display = 'block';
     return;
   }
-  const newId = 'V-' + String(vehicles.length + 1).padStart(2, '0');
-  vehicles.unshift({
-    id: newId,
-    type,
-    reg,
-    status,
-    driverId: null
-  });
-  closeDrawer();
-  refreshVehicleViews();
+  send('/api/vehicles', { reg, type, status });
 }
 
 function deboardVehicle(vehicleId){
+  if (vehicleId.startsWith('DBV-')) {
+    send('/api/vehicles/' + vehicleId.slice(4) + '/remove');
+    return;
+  }
   const idx = vehicles.findIndex(v => v.id === vehicleId);
   if (idx === -1) return;
   if (vehicles[idx].status === VSTATUS.INUSE){
@@ -963,3 +975,14 @@ function loadDrivers(){
   });
 }
 loadDrivers();
+
+function loadVehicles(){
+  fetch('/api/vehicles').then(r => r.ok ? r.json() : []).then(rows => {
+    const saved = rows.map(v => ({ id: 'DBV-' + v._id, type: v.type,
+      reg: v.regNo, status: v.status,
+      driverId: v.driverId ? 'DB-' + v.driverId : null }));
+    vehicles = saved.concat(vehicles.filter(v => !v.id.startsWith('DBV-')));
+    refreshVehicleViews();
+  });
+}
+loadVehicles();
