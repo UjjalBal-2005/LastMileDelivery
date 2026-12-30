@@ -711,6 +711,10 @@ function openDriverOnboardDrawer(){
       <input type="checkbox" id="ob-d-valid" checked style="width:auto;">
       <label for="ob-d-valid" style="font-size:12.5px;color:var(--text);">License verified &amp; currently valid</label>
     </div>
+        <div class="drawer-block"><div class="k">License expiry *</div>
+      <input id="ob-d-expiry" type="date" class="drawer-select"></div>
+    <div class="drawer-block"><div class="k">Driver password *</div>
+      <input id="ob-d-pass" type="password" class="drawer-select"></div>
     <button class="btn-solid" style="width:100%;" onclick="submitDriverOnboard()">Enroll Driver</button>
   `);
 }
@@ -734,23 +738,17 @@ function submitDriverOnboard(){
     errBox.style.display = 'block';
     return;
   }
+    send('/api/drivers', { name, age, mobile, license,
+    expiry: document.getElementById('ob-d-expiry').value,
+    password: document.getElementById('ob-d-pass').value });
 
-  const newId = 'D-' + Math.floor(130 + Math.random() * 860);
-  drivers.unshift({
-    id: newId,
-    name,
-    age,
-    mobile,
-    license,
-    status: 'available',
-    load: 0,
-    rating: 5.0
-  });
-  closeDrawer();
-  refreshVehicleViews();
-}
+  }
 
 function deboardDriver(driverId){
+    if (driverId.startsWith('DB-')) {
+    send('/api/drivers/' + driverId.slice(3) + '/remove');
+    return;
+  }
   const idx = drivers.findIndex(d => d.id === driverId);
   if (idx === -1) return;
   const d = drivers[idx];
@@ -946,3 +944,22 @@ function initDashboard(){
 }
 
 initDashboard();
+
+function send(url, data){
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {}) })
+    .then(res => res.json().then(d => {
+      if (!res.ok) return alert(d.message);
+      closeDrawer(); loadDrivers();
+      if (typeof loadVehicles === 'function') loadVehicles();
+    }));
+}
+function loadDrivers(){
+  fetch('/api/drivers').then(r => r.ok ? r.json() : []).then(rows => {
+    const saved = rows.map(d => ({ ...d, id: 'DB-' + d._id,
+      status: 'available', load: 0, rating: 5 }));
+    drivers = saved.concat(drivers.filter(d => !d.id.startsWith('DB-')));
+    refreshVehicleViews();
+  });
+}
+loadDrivers();

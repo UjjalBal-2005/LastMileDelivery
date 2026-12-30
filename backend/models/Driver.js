@@ -28,11 +28,10 @@ onboardedAt: { type: Date, default: Date.now },
 deboardedAt: Date,
 }, { timestamps: true });
 // Rule: a driver without a valid (unexpired) licence is rejected.
-driverSchema.pre('validate', function (next) {
+driverSchema.pre('validate', function () {
 if (!this.licence || !this.licence.expiry || this.licence.expiry <= new Date()) {
 this.invalidate('licence.expiry', 'Valid driving licence is mandatory');
 }
-next();
 });
 driverSchema.index({ currentLocation: '2dsphere' });
 driverSchema.index({ availability: 1, inService: 1 });
