@@ -1,6 +1,8 @@
 # 🚚 LastMileDelivery
 
-A last-mile delivery management web app for Bhubaneswar, with separate dashboards for **admins**, **drivers** and **customers**.
+**Sending a parcel should be easy.** LastMileDelivery lets customers create a delivery order with one short form: enter the pickup, drop, parcel and receiver details, and confirm. The team takes it from there, and the customer simply follows its status.
+
+Behind the scenes, **admins** approve bookings and manage drivers and vehicles, while **drivers** accept and complete deliveries.
 
 ## Features
 
