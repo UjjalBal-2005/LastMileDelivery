@@ -22,7 +22,7 @@ Customer books → Admin approves → Driver accepts → Driver delivers → Cus
 
 ## Tech stack
 
-- **Frontend:** HTML, CSS, JavaScript
+- **Frontend:** React, Vite, CSS
 - **Backend:** Node.js, Express
 - **Database:** MongoDB Atlas with Mongoose
 - **Login:** express-session, bcryptjs
@@ -37,12 +37,10 @@ Customer books → Admin approves → Driver accepts → Driver delivers → Cus
 
 ### Setup
 
-The backend is on the `dev` branch.
-
 ```bash
 git clone https://github.com/UjjalBal-2005/LastMileDelivery.git
 cd LastMileDelivery
-git switch dev
+npm install
 cd backend
 npm install
 ```
@@ -60,13 +58,21 @@ Add the demo accounts (only needed once for a new database):
 node --env-file=.env seed.js
 ```
 
-Start the server:
+Start the backend:
 
 ```bash
 node --env-file=.env server.js
 ```
 
-Then open <http://localhost:3000/login.html>.
+In a second terminal, start the React development server from the repository root:
+
+```bash
+npm run dev
+```
+
+Then open the URL printed by Vite (normally <http://localhost:5173/login.html>). API requests are proxied to the backend on port 3000.
+
+For a production build, run `npm run build` from the repository root. The backend serves the generated `dist` directory when it exists.
 
 ## Demo accounts
 
@@ -85,8 +91,11 @@ To try all three roles at once, use separate browsers.
 
 ```
 LastMileDelivery/
-├── login.*, admin.*, customer.*, driver.*   Web pages
-├── index.html
+├── login.html, admin.html, customer.html, driver.html
+├── src/                  React screens and shared styling
+├── *.css                 Role-specific styles and shared brand theme
+├── package.json          Vite and React toolchain
+├── vite.config.js
 └── backend/
     ├── server.js        Starts the app
     ├── auth.js          Login and logout
@@ -103,11 +112,9 @@ LastMileDelivery/
 
 ## Current limitations
 
-- The backend runs locally and is not deployed, so login is not checked on the hosted website
-- Some figures and records on the admin page, including its map, are sample data
-- Pickup and drop map positions are approximate and based on known area names
-- The driver's "In service / Out of service" switch is not saved to the database
-- Payments, delivery OTP and document uploads are not implemented
+- The repository includes a Vercel `/api` serverless function for the existing backend. To enable hosted login, set `MONGO_URI` and `SESSION_SECRET` in the Vercel project's Preview and Production environment variables; keep these secrets out of the repository. Preview deployments will not have working login until both values are configured.
+- Map positions use area-based approximations when live driver coordinates are unavailable
+- Payments, delivery OTP and driver document uploads/review are not implemented
 - Driver payout is not calculated
 
 ## Team
