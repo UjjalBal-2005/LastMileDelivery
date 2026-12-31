@@ -45,7 +45,7 @@ const DEFAULT_CUSTOMER_BOOKINGS = [
   { id:'LMD-8690', placed:'3 days ago', pickup:'Saheed Nagar, Bhubaneswar', drop:'Khandagiri, Bhubaneswar', driver:'Suresh Behera', status:STATUS.DELIVERED, eta:'delivered', etaMin:0, curLat:20.2569, curLng:85.7792, destLat:20.2569, destLng:85.7792, parcel:{ id:'PKG-8690-1', count:2, weightKg:3.6, dimensionsCm:'35×25×20' } },
 ];
 
-let myBookings = JSON.parse(localStorage.getItem('lmd_customer_bookings')) || DEFAULT_CUSTOMER_BOOKINGS;
+let myBookings = [];
 
 // Sync LMD-8801 with Admin's live order state if available
 function syncWithAdminOrders(){
@@ -95,6 +95,7 @@ function computeEtaMinutes(b){
    AUTH / NAV
    ============================================================ */
 function signOut(){
+  fetch('/api/logout', { method: 'POST', keepalive: true });
   try { localStorage.removeItem('lmd_session'); } catch(e){}
   window.location.href = 'login.html';
 }
@@ -142,7 +143,6 @@ function initCustomerLiveMap(){
   }).addTo(customerMap);
 
   renderMapPanel();
-  setInterval(stepCustomerLiveTracking, 3000);
 }
 
 function getActiveBooking(){
@@ -492,47 +492,15 @@ document.getElementById('booking-form').addEventListener('submit', function(e){
 
   const startCoords = resolveCoords(pickup, { lat: 20.2918, lng: 85.8453 });
   const endCoords = resolveCoords(drop, { lat: 20.3548, lng: 85.8189 });
-  const newId = 'LMD-' + Math.floor(9000 + Math.random() * 900);
-  const mins = Math.max(8, Math.round((haversineKm(startCoords.lat, startCoords.lng, endCoords.lat, endCoords.lng) / 26) * 60));
-
-  const newBooking = {
-    id: newId,
-    placed: 'Just now',
-    pickup,
-    drop,
-    driver: 'Rahul Sahoo',
-    status: STATUS.TRANSIT,
-    eta: `${mins} min left`,
-    etaMin: mins,
-    curLat: startCoords.lat,
-    curLng: startCoords.lng,
-    destLat: endCoords.lat,
-    destLng: endCoords.lng,
-    parcel: { id: 'PKG-' + newId.split('-')[1] + '-1', count, weightKg: weight, dimensionsCm: dims },
-    receiverPhone,
-    receiverEmail,
-    paymentMethod
-  };
-
-  myBookings.unshift(newBooking);
-  focusedBookingId = newId;
-  saveCustomerBookings();
-
-  // Also push into Admin's Order Requests in localStorage so Admin console sees it
-  try {
-    const adminRequests = JSON.parse(localStorage.getItem('lmd_requests')) || [];
-    adminRequests.unshift({
-      id: 'REQ-' + newId.split('-')[1],
-      customer: currentCustomer.name,
-      address: drop,
-      requestedAt: new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }),
-      parcelCount: count,
-      weightKg: weight,
-      destLat: endCoords.lat,
-      destLng: endCoords.lng
-    });
-    localStorage.setItem('lmd_requests', JSON.stringify(adminRequests));
-  } catch(err){}
+  fetch('/api/orders', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      pickup: { text: pickup, ...startCoords },
+      dropoff: { text: drop, ...endCoords },
+      receiver: { phone: receiverPhone, email: receiverEmail },
+      parcels: [{ count, weightKg: weight, dimensionsCm: dims }],
+      payment: paymentMethod }) })
+    .then(r => r.ok ? loadBookings() : alert('Booking was not saved'));
 
   const btn = document.getElementById('bookingSubmitBtn');
   btn.textContent = 'Booking confirmed ✓';
@@ -582,3 +550,41 @@ function initDashboard(){
 }
 
 initDashboard();
+
+const clean = s => String(s ?? '').replace(/[<>&"']/g, '');
+async function loadBookings(){
+  const me = await fetch('/api/me').then(r => r.ok ? r.json() : null);
+  if (!me) return location.href = 'login.html';
+  Object.assign(currentCustomer, { id: me._id, name: clean(me.name),
+    phone: me.phone, address: me.address || '-' });
+  document.getElementById('sidebar-name').textContent = currentCustomer.name;
+  document.getElementById('profile-name-field').textContent = currentCustomer.name;
+  document.getElementById('profile-phone-field').textContent = me.phone;
+  document.getElementById('profile-id-field').textContent = me._id;
+  document.getElementById('profile-address-field').textContent = currentCustomer.address;
+  const all = await fetch('/api/orders').then(r => r.json());
+  const list = all.filter(o => !['declined', 'cancelled'].includes(o.status));
+  myBookings = await Promise.all(list.map(async o => {
+    const [pLng, pLat] = o.pickup.location.coordinates;
+    const [dLng, dLat] = o.dropoff.location.coordinates;
+    const status = o.status === 'delivered' ? 'delivered'
+      : ['picked_up', 'in_transit', 'assigned'].includes(o.status) ? 'transit' : 'pending';
+    const ping = status === 'transit' &&
+      await fetch('/api/tracking/' + o._id).then(r => r.json());
+    const [lng, lat] = ping ? ping.location.coordinates
+      : status === 'delivered' ? [dLng, dLat] : [pLng, pLat];
+    const b = { id: o.orderNo, placed: new Date(o.createdAt).toLocaleString(),
+      pickup: clean(o.pickup.text), drop: clean(o.dropoff.text), status,
+      driver: clean(o.driverId?.userId?.name || 'Not assigned'),
+      curLat: lat, curLng: lng, destLat: dLat, destLng: dLng,
+      parcel: { id: o.orderNo, count: o.parcels[0].count,
+        weightKg: o.parcels[0].weightKg,
+        dimensionsCm: clean(o.parcels[0].dimensionsCm) } };
+    b.eta = status === 'transit' ? computeEtaMinutes(b) + ' min left' : status;
+    return b;
+  }));
+  renderStats(); renderCurrentDelivery(); renderRecentBookings();
+  renderBookings(); renderMapPanel();
+}
+loadBookings();
+setInterval(loadBookings, 5000);

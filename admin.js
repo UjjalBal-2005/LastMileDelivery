@@ -375,6 +375,7 @@ function renderRequests(){
 }
 
 function approveRequest(id){
+  if (id.startsWith('DBO-')) return decide(id, 'approved');
   const i = orderRequests.findIndex(r => r.id === id);
   if (i > -1){
     const req = orderRequests[i];
@@ -410,6 +411,7 @@ function approveRequest(id){
 }
 
 function declineRequest(id){
+  if (id.startsWith('DBO-')) return decide(id, 'declined');
   const i = orderRequests.findIndex(r => r.id === id);
   if (i > -1) orderRequests.splice(i, 1);
   saveState();
@@ -986,3 +988,23 @@ function loadVehicles(){
   });
 }
 loadVehicles();
+
+function loadRequests(){
+  fetch('/api/orders').then(r => r.ok ? r.json() : []).then(list => {
+    const clean = s => String(s ?? '').replace(/[<>&"']/g, '');
+    const saved = list.filter(o => o.status === 'requested').map(o => ({
+      id: 'DBO-' + o._id, customer: clean(o.customerId?.name) + ' · ' + o.orderNo,
+      address: clean(o.dropoff.text), parcelCount: o.parcels[0].count,
+      weightKg: o.parcels[0].weightKg,
+      requestedAt: new Date(o.createdAt).toTimeString().slice(0, 5) }));
+    orderRequests = saved.concat(orderRequests.filter(r => !r.id.startsWith('DBO-')));
+    renderRequests();
+  });
+}
+function decide(id, status){
+  fetch('/api/orders/' + id.slice(4) + '/status', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }) }).then(loadRequests);
+}
+loadRequests();
+setInterval(loadRequests, 5000);
