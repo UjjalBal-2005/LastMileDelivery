@@ -8,7 +8,7 @@ router.use(guard('admin'));
 router.get('/', async (req, res) => {
 const list = await Driver.find({ deboardedAt: null }).populate('userId');
 res.json(list.map(d => ({ _id: d._id, age: d.age, license: d.licence.number,
-name: d.userId.name + ' [' + d.driverCode + ']', mobile: d.userId.phone })));
+currentVehicleId: d.currentVehicleId, name: d.userId.name + ' [' + d.driverCode + ']', mobile: d.userId.phone })));
 });
 router.post('/', async (req, res) => {
 const { name, age, mobile, license, expiry, password } = req.body;
@@ -20,7 +20,7 @@ const user = await User.create({ role: 'driver', name, phone: mobile,
 loginId: code, passwordHash: await bcrypt.hash(password, 10) });
 try {
 await Driver.create({ driverCode: code, userId: user._id, age,
-licence: { number: license, expiry }, availability: 'available' });
+licence: { number: license, expiry }, availability: 'offline' });
 } catch (err) {
 await user.deleteOne();
 throw err;

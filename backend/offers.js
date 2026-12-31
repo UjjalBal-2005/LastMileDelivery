@@ -16,10 +16,16 @@ router.get('/', guard('driver'), async (req, res) => {
 });
 router.post('/:id/respond', guard('driver'), async (req, res) => {
  const driver = await me(req);
+ if (typeof req.body.accept !== 'boolean') {
+ return res.status(400).json({ message: 'Response must be accept or decline' });
+ }
  const offer = await Offer.findOne({ _id: req.params.id,
  driverId: driver._id, status: 'offered' });
  if (!offer) return res.status(400).json({ message: 'No such offer' });
  if (req.body.accept) {
+ if (!driver.inService || driver.availability !== 'available' || !driver.currentVehicleId) {
+ return res.status(409).json({ message: 'Go available with an assigned vehicle before accepting requests' });
+ }
  const order = await Order.findOneAndUpdate(
  { _id: offer.orderId, status: 'approved' },
  { status: 'assigned', driverId: driver._id,
