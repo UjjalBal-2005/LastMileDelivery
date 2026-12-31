@@ -16,6 +16,7 @@ if (!session || session.role !== 'driver'){
   session = { role:'driver', id:'D-130' };            // demo fallback
 }
 function signOut(){
+  fetch('/api/logout', { method: 'POST', keepalive: true });
   try { localStorage.removeItem('lmd_session'); } catch(e){}
   window.location.href = 'login.html';
 }
@@ -51,18 +52,8 @@ const state = {
   profile: saved.profile || { status:'none', data:null, reasons:[] },
   available: !!saved.available,
   inService: saved.inService !== false,
-  requests: [
-    { id:'REQ-2231', customer:'Nabin Swain',     pickup:'Bapuji Nagar', drop:'Saheed Nagar',  requestedAt:'09:48', parcelCount:1, weightKg:1.8, payout:62 },
-    { id:'REQ-2232', customer:'Sunita Behera',   pickup:'Chandaka',     drop:'Patia',         requestedAt:'09:52', parcelCount:2, weightKg:4.2, payout:118 },
-    { id:'REQ-2233', customer:'Om Prakash Sahu', pickup:'Baramunda',    drop:'Nayapalli',     requestedAt:'09:55', parcelCount:1, weightKg:0.9, payout:54 },
-  ],
-  orders: [
-    { id:'LMD-8806', date:'Today, 08:10',     customer:'Kiran Kumar',    phone:'+91 91787 34490', pickup:'Saheed Nagar', drop:'Old Town',       parcelCount:1, weightKg:3.5, payment:'Cash on Delivery', payout:96,  status:STATUS.DELIVERED, note:'Delivered 08:52' },
-    { id:'LMD-8790', date:'Yesterday, 17:30', customer:'Rashmi Rekha',   phone:'+91 99370 84512', pickup:'Jaydev Vihar', drop:'Nayapalli',      parcelCount:1, weightKg:0.8, payment:'UPI',              payout:58,  status:STATUS.DELIVERED, note:'Delivered 18:04' },
-    { id:'LMD-8771', date:'Yesterday, 12:05', customer:'Tapas Ranjan',   phone:'+91 95839 62704', pickup:'Rasulgarh',    drop:'Khandagiri',     parcelCount:2, weightKg:5.0, payment:'Card',             payout:140, status:STATUS.DELIVERED, note:'Delivered 12:58' },
-    { id:'LMD-8742', date:'2 days ago',       customer:'Bibhu Prasad',   phone:'+91 90402 78136', pickup:'Kalinga Nagar',drop:'Vani Vihar',     parcelCount:1, weightKg:2.2, payment:'Wallet',           payout:0,   status:STATUS.CANCELLED, note:'Cancelled by customer' },
-    { id:'REQ-2190', date:'3 days ago',       customer:'Ajit Panda',     phone:'—',               pickup:'Jaydev Vihar', drop:'Patia',          parcelCount:3, weightKg:7.8, payment:'—',                payout:0,   status:STATUS.DECLINED,  note:'You declined this request' },
-  ],
+    requests: [],
+    orders: [],
 };
 // Pool used only to simulate new requests arriving while available. Remove when using a real feed.
 const incomingPool = [
@@ -206,18 +197,6 @@ function renderRequests(){
     </div>`).join('');
 }
 function takeRequest(id){ const i = state.requests.findIndex(r => r.id === id); return i > -1 ? state.requests.splice(i,1)[0] : null; }
-function acceptRequest(id){
-  const r = takeRequest(id); if (!r) return;
-  state.orders.unshift({ id:'LMD-' + r.id.slice(4), date:'Today, ' + r.requestedAt, customer:r.customer, phone:'—', pickup:r.pickup, drop:r.drop,
-    parcelCount:r.parcelCount, weightKg:r.weightKg, payment:'—', payout:r.payout, status:STATUS.TRANSIT, note:'Accepted — head to pickup' });
-  renderAll();
-}
-function declineRequest(id){
-  const r = takeRequest(id); if (!r) return;
-  state.orders.unshift({ id:r.id, date:'Today, ' + r.requestedAt, customer:r.customer, phone:'—', pickup:r.pickup, drop:r.drop,
-    parcelCount:r.parcelCount, weightKg:r.weightKg, payment:'—', payout:0, status:STATUS.DECLINED, note:'You declined this request' });
-  renderAll();
-}
 
 /* Availability + vehicle status */
 function renderAvailability(){
@@ -228,7 +207,9 @@ function renderAvailability(){
 }
 $('avail-toggle').addEventListener('change', e => {
   state.available = e.target.checked && canWork();
-  persist(); renderAll();
+  persist();
+  post('/api/me/availability', { available: state.available });
+ renderAll();
 });
 
 function renderVehicle(){
@@ -286,11 +267,6 @@ function openOrderDrawer(id){
     ${blk('Parcel', `${o.parcelCount} parcel${o.parcelCount>1?'s':''} · ${o.weightKg} kg`)}
     ${blk('Payment', esc(o.payment))}${blk('Payout', o.payout ? '₹' + o.payout : '—')}${blk('Note', esc(o.note))}
     ${o.status === STATUS.TRANSIT ? `<button class="btn-solid" style="width:100%;margin-top:6px" onclick="markDelivered('${o.id}')">Mark as delivered</button>` : ''}`);
-}
-function markDelivered(id){
-  const o = state.orders.find(x => x.id === id); if (!o) return;
-  o.status = STATUS.DELIVERED; o.note = 'Delivered'; o.date = 'Today, ' + new Date().toTimeString().slice(0,5);
-  closeDrawer(); renderAll();
 }
 
 /* ============================================================
@@ -368,11 +344,54 @@ function renderAll(){
 
 $('today-chip').textContent = new Date().toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short' });
 renderAll();
-
-// Simulated incoming requests (replace with polling / WebSocket / push)
+const get = url => fetch(url).then(r => r.ok ? r.json() : null);
+const post = (url, data) => fetch(url, { method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify(data || {}) });
+const when = t => new Date(t).toDateString() === new Date().toDateString()
+? 'Today, ' + new Date(t).toTimeString().slice(0, 5)
+: new Date(t).toLocaleDateString('en-IN');
+function shape(o){
+const p = o.parcels[0] || {};
+return { id: o.orderNo, _id: o._id, date: when(o.deliveredAt || o.createdAt),
+requestedAt: when(o.createdAt), customer: o.customerId?.name || 'Customer',
+phone: o.receiver.phone, pickup: o.pickup.text, drop: o.dropoff.text,
+parcelCount: p.count, weightKg: p.weightKg, payment: o.payment.method,
+payout: o.driverPayout, note: o.status,
+status: ['delivered', 'declined', 'cancelled'].includes(o.status)
+? o.status : 'transit' };
+}
+async function loadDriver(){
+const me = await get('/api/me');
+if (!me?.driver) return location.href = 'login.html';
+const d = me.driver, v = me.vehicle;
+state.profile = { status: 'verified', reasons: [], data: { name: me.name,
+phone: me.phone, licenceNo: d.licence.number,
+licenceExpiry: d.licence.expiry.slice(0, 10),
+vehicleType: v?.type || 'Not allotted', vehicleNo: v?.regNo || '', docs: {} } };
+state.available = d.availability === 'available';
+const offers = await get('/api/offers') || [];
+state.requests = offers.filter(x => x.orderId?.status === 'approved')
+.map(x => ({ ...shape(x.orderId), offerId: x._id }));
+state.orders = (await get('/api/orders') || []).map(shape);
+if (!editing) renderAll();
+}
+loadDriver();
+setInterval(loadDriver, 5000);
 setInterval(() => {
-  if (!(canWork() && state.available) || state.requests.length >= 5) return;
-  const t = incomingPool[Math.floor(Math.random() * incomingPool.length)];
-  state.requests.push({ ...t, id:'REQ-' + (++reqCounter), requestedAt:new Date().toTimeString().slice(0,5) });
-  renderStats(); renderRequests();
-}, 45000);
+activeOrders().forEach(o => navigator.geolocation.getCurrentPosition(p =>
+post('/api/tracking', { orderId: o._id, lat: p.coords.latitude,
+lng: p.coords.longitude })));
+}, 10000);
+function respond(id, accept){
+const r = state.requests.find(x => x.id === id);
+if (r) post('/api/offers/' + r.offerId + '/respond', { accept }).then(loadDriver);
+}
+function acceptRequest(id){ respond(id, true); }
+function declineRequest(id){ respond(id, false); }
+function markDelivered(id){
+const o = state.orders.find(x => x.id === id);
+if (!o) return;
+closeDrawer();
+post('/api/orders/' + o._id + '/status', { status: 'delivered' }).then(loadDriver);
+}

@@ -12,4 +12,4 @@ const mongoose = require('mongoose');
  });
  locationPingSchema.index({ orderId: 1, at: -1 });
  locationPingSchema.index({ at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 }); // TTL: 30 days
- module.exports = mongoose.model('LocationPing', loca
+ module.exports = mongoose.model('LocationPing', locationPingSchema);
