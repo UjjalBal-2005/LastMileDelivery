@@ -112,7 +112,7 @@ LastMileDelivery/
 
 ## Current limitations
 
-- The backend runs locally and is not deployed, so login is not checked on the hosted website
+- The repository includes a Vercel `/api` serverless function for the existing backend. To enable hosted login, set `MONGO_URI` and `SESSION_SECRET` in the Vercel project's Preview and Production environment variables; keep these secrets out of the repository. Preview deployments will not have working login until both values are configured.
 - Map positions use area-based approximations when live driver coordinates are unavailable
 - Payments, delivery OTP and driver document uploads/review are not implemented
 - Driver payout is not calculated
