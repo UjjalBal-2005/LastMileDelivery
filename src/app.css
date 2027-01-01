@@ -1396,7 +1396,11 @@ body::after {
 }
 
 @media (max-width: 860px) {
-  .app-sidebar {
+  .app-shell {
+    align-content: start;
+  }
+
+  .app-shell .app-sidebar {
     position: sticky;
     top: 0;
     display: grid;
@@ -1408,7 +1412,7 @@ body::after {
     padding: 8px 10px;
   }
 
-  .app-sidebar nav {
+  .app-shell .app-sidebar nav {
     display: flex;
     min-width: 0;
     width: auto;
@@ -1419,11 +1423,11 @@ body::after {
     overscroll-behavior-x: contain;
   }
 
-  .app-sidebar nav::-webkit-scrollbar {
+  .app-shell .app-sidebar nav::-webkit-scrollbar {
     display: none;
   }
 
-  .app-sidebar .nav-item {
+  .app-shell .app-sidebar .nav-item {
     flex: 0 0 120px;
     width: 120px;
     min-width: 120px;
@@ -1432,13 +1436,13 @@ body::after {
     white-space: nowrap;
   }
 
-  .app-sidebar .nav-item span:last-child {
+  .app-shell .app-sidebar .nav-item span:last-child {
     min-width: 0;
     white-space: normal;
     line-height: 1.1;
   }
 
-  .sidebar-foot {
+  .app-shell .app-sidebar .sidebar-foot {
     display: flex;
     align-items: center;
     margin: 0;
@@ -1446,11 +1450,11 @@ body::after {
     border: 0;
   }
 
-  .admin-chip {
+  .app-shell .app-sidebar .admin-chip {
     display: none;
   }
 
-  .logout-link {
+  .app-shell .app-sidebar .logout-link {
     width: auto;
     min-width: 76px;
     min-height: 44px;
