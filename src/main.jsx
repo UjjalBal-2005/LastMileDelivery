@@ -188,14 +188,20 @@ function useRoleData(role) {
 function Shell({ role, me, navItems, active, setActive, children, map }) {
   const name = me?.name || (role === 'admin' ? 'Admin' : role === 'driver' ? 'Driver' : 'Customer');
   const links = navItems || [];
+  const [signingOut, setSigningOut] = useState(false);
   async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
     try {
-      await api('/logout', { method: 'POST' });
+      await api('/logout', { method: 'POST', signal: controller.signal });
     } catch (err) {
       window.alert(`The server could not confirm sign-out: ${err.message}`);
     } finally {
+      window.clearTimeout(timeout);
       try { localStorage.removeItem('lmd_session'); } catch {}
-      window.location.assign('login.html');
+      window.location.replace('/login.html');
     }
   }
   return (
@@ -213,9 +219,8 @@ function Shell({ role, me, navItems, active, setActive, children, map }) {
             <span className="admin-avatar">{name.charAt(0).toUpperCase()}</span>
             <span><span className="admin-name">{name}</span><small className="admin-role">{role}</small></span>
           </div>
-          <button type="button" className="logout-link" onClick={signOut}>Sign out</button>
         </div>
-        <button type="button" className="logout-link mobile-signout" onClick={signOut}>Sign out</button>
+        <button type="button" className="logout-link shell-signout" onClick={signOut} disabled={signingOut} aria-busy={signingOut}>Sign out</button>
       </aside>
       <main className="app-main">{children}</main>
       {map && <aside className="map-sidebar">{map}</aside>}

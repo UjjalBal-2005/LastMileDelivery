@@ -1395,10 +1395,6 @@ body::after {
   }
 }
 
-.mobile-signout {
-  display: none;
-}
-
 @media (max-width: 860px) {
   .app-shell {
     align-content: start;
@@ -1450,7 +1446,7 @@ body::after {
     display: none;
   }
 
-  .app-shell .app-sidebar .mobile-signout {
+  .app-shell .app-sidebar .shell-signout {
     display: flex;
     grid-column: 2;
     grid-row: 1;
@@ -1474,5 +1470,340 @@ body::after {
     width: 128px;
     min-height: 28px;
     justify-content: center;
+  }
+}
+
+/* High-contrast light surfaces for clear reading in bright outdoor conditions. */
+:root {
+  color-scheme: light;
+  --ui-bg: #f3f6f3;
+  --ui-surface: #ffffff;
+  --ui-ink: #19271e;
+  --ui-muted: #435449;
+  --ui-line: #cbd6ce;
+  --ui-shadow: 0 3px 14px rgba(27, 47, 34, .08);
+  --role-accent: #245b31;
+  --role-soft: #e8f2e9;
+  --role-line: #b8d3bd;
+}
+
+body,
+body[data-page="login"] {
+  color: var(--ui-ink);
+  background: var(--ui-bg);
+}
+
+body::before,
+body::after {
+  display: none;
+  content: none;
+}
+
+.app-shell {
+  background: var(--ui-bg);
+}
+
+aside.app-sidebar,
+.map-sidebar {
+  border-color: var(--ui-line);
+  background: #fff;
+  color: var(--ui-ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.app-sidebar .brand-word,
+.app-main .topbar h1,
+.app-main .panel h2,
+.map-sidebar .map-header strong,
+.app-main .stat .num,
+.app-main .status-summary b,
+.app-main .panel h3 {
+  color: #19271e;
+}
+
+.app-sidebar .nav-item {
+  color: #34463a;
+}
+
+.app-sidebar .nav-item span:first-child {
+  color: #34463a;
+}
+
+.logout-link {
+  min-height: 40px;
+  color: #304438;
+}
+
+.logout-link:hover {
+  background: #edf2ee;
+  color: #19271e;
+}
+
+.app-sidebar .nav-item:hover,
+.app-sidebar .nav-item.active {
+  background: var(--role-soft);
+  color: var(--role-accent);
+}
+
+.customer-shell {
+  --role-accent: #245b31;
+  --role-soft: #e8f2e9;
+  --role-line: #b8d3bd;
+}
+
+.driver-shell {
+  --role-accent: #155c68;
+  --role-soft: #e7f2f4;
+  --role-line: #b8d5da;
+}
+
+.admin-shell {
+  --role-accent: #79500e;
+  --role-soft: #f7f0e2;
+  --role-line: #dfc99b;
+}
+
+.admin-role,
+.app-main .subline,
+.app-main .stat .label,
+.app-main .stat .delta,
+.app-main .request-meta,
+.app-main .empty,
+.app-main .form-divider,
+.app-main .drawer-block .k,
+.map-sub {
+  color: #435449;
+}
+
+.sidebar-foot,
+.app-sidebar .brand,
+.map-sidebar .map-header {
+  border-color: var(--ui-line);
+}
+
+.app-main .panel,
+.app-main .stat,
+.app-main .driver-card,
+.login-card {
+  border-color: var(--ui-line);
+  background: #fff;
+  color: var(--ui-ink);
+  box-shadow: var(--ui-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.app-main .panel h2,
+.app-main .request-row strong,
+.app-main .drawer-block .v,
+.app-main .track-id,
+.app-main .vreg,
+.app-main tbody td {
+  color: #25362b;
+}
+
+.app-main thead th {
+  border-bottom-color: var(--ui-line);
+  background: #eaf0eb;
+  color: #304438;
+}
+
+.app-main tbody td,
+.app-main .request-row,
+.app-main .status-summary > div,
+.app-main .drawer-block {
+  border-bottom-color: #dce5de;
+}
+
+.app-main tbody tr:hover {
+  background: #f1f6f2;
+}
+
+.app-main .search-box,
+.app-main select,
+.app-main input,
+.app-main textarea,
+.login-card input {
+  border-color: #9eafa2;
+  background: #fff;
+  color: #19271e;
+}
+
+.app-main .search-box::placeholder,
+.app-main input::placeholder,
+.app-main textarea::placeholder,
+.login-card input::placeholder {
+  color: #536258;
+  opacity: 1;
+}
+
+.app-main .form-row label,
+.app-main .login-card label,
+.login-card label {
+  color: #304438;
+}
+
+.app-main .btn-solid,
+.app-main button.btn-solid,
+.login-card button[type="submit"] {
+  background: var(--role-accent);
+  color: #fff;
+}
+
+.app-main .btn-solid:hover,
+.login-card button[type="submit"]:hover {
+  background: #183e25;
+  color: #fff;
+}
+
+.app-main .btn-ghost,
+.app-main .availability-control,
+.login-card .role-tabs {
+  border-color: #aab9ad;
+  background: #f4f7f4;
+  color: #26382d;
+}
+
+.app-main .btn-ghost:hover,
+.app-main .availability-control:hover {
+  border-color: var(--role-line);
+  background: var(--role-soft);
+  color: var(--role-accent);
+}
+
+.app-main .pill.delivered,
+.app-main .pill.free,
+.app-main .pill.available {
+  border-color: #b5d1ba;
+  background: #e8f4e9;
+  color: #245b31;
+}
+
+.app-main .pill.transit,
+.app-main .pill.inuse {
+  border-color: #b7d3d9;
+  background: #e8f3f5;
+  color: #155c68;
+}
+
+.app-main .pill.pending {
+  border-color: #dfc995;
+  background: #fbf3df;
+  color: #714a08;
+}
+
+.app-main .pill.delayed,
+.app-main .pill.offline,
+.app-main .pill.inactive {
+  border-color: #e0bcb7;
+  background: #fbefed;
+  color: #853b32;
+}
+
+.app-main .banner {
+  border-color: #d8c99e;
+  background: #fbf6e8;
+  color: #604813;
+}
+
+.app-main .banner.error,
+.app-main .error-msg,
+.login-card .error-msg {
+  border-color: #dfb9b4;
+  background: #fbefed;
+  color: #853b32;
+}
+
+.app-main .success-msg {
+  color: #245b31;
+}
+
+.map-sidebar .map-header {
+  background: #f8faf8;
+}
+
+.react-map {
+  background: #e9eee9;
+}
+
+.react-map .leaflet-tile-pane {
+  filter: none;
+}
+
+.react-map .leaflet-control-zoom a,
+.react-map .leaflet-control-attribution {
+  border-color: #b7c4ba;
+  background: #fff;
+  color: #26382d;
+}
+
+.login-card {
+  border-color: #cbd6ce;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(27, 47, 34, .1);
+}
+
+.login-card .brand-word,
+.login-card h1 {
+  color: #19271e;
+}
+
+.login-card .role-tabs {
+  background: #edf2ee;
+}
+
+.login-card .tab,
+.login-card .login-eyebrow {
+  color: #435449;
+}
+
+.login-card .tab.active {
+  background: #dcebdd;
+  color: #245b31;
+}
+
+.login-card input:focus {
+  border-color: #245b31;
+  outline: 2px solid #245b31;
+  outline-offset: 1px;
+}
+
+:focus-visible {
+  outline: 3px solid #245b31;
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px), (pointer: coarse) {
+  .app-main {
+    font-size: 14px;
+  }
+
+  .app-main .subline {
+    font-size: 14px;
+  }
+
+  .app-shell .app-sidebar .nav-item,
+  .app-shell .app-sidebar .shell-signout,
+  .app-main button,
+  .app-main select,
+  .app-main input {
+    min-height: 44px;
+  }
+
+  .app-main tbody td {
+    font-size: 13px;
+  }
+
+  .app-main .stat .label {
+    font-size: 11px;
+  }
+
+  .app-main .stat .delta,
+  .app-main .request-meta,
+  .app-main .empty,
+  .app-main .pill,
+  .app-main .form-divider {
+    font-size: 12px;
   }
 }
