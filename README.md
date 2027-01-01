@@ -96,6 +96,7 @@ LastMileDelivery/
 ├── *.css                 Role-specific styles and shared brand theme
 ├── package.json          Vite and React toolchain
 ├── vite.config.js
+├── vercel.json           Routes hosted API requests to Render
 └── backend/
     ├── server.js        Starts the app
     ├── auth.js          Login and logout
@@ -112,7 +113,7 @@ LastMileDelivery/
 
 ## Current limitations
 
-- The repository includes a Vercel `/api` serverless function for the existing backend. To enable hosted login, set `MONGO_URI` and `SESSION_SECRET` in the Vercel project's Preview and Production environment variables; keep these secrets out of the repository. Preview deployments will not have working login until both values are configured.
+- Vercel hosts the frontend and rewrites `/api` requests to the Render backend. MongoDB credentials stay on Render; do not add them to Vercel.
 - Map positions use area-based approximations when live driver coordinates are unavailable
 - Payments, delivery OTP and driver document uploads/review are not implemented
 - Driver payout is not calculated
