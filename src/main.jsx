@@ -215,6 +215,7 @@ function Shell({ role, me, navItems, active, setActive, children, map }) {
           </div>
           <button type="button" className="logout-link" onClick={signOut}>Sign out</button>
         </div>
+        <button type="button" className="logout-link mobile-signout" onClick={signOut}>Sign out</button>
       </aside>
       <main className="app-main">{children}</main>
       {map && <aside className="map-sidebar">{map}</aside>}
