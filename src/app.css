@@ -1362,3 +1362,35 @@ body::after {
     gap: 4px;
   }
 }
+
+@media (max-width: 860px), (pointer: coarse) {
+  body::before {
+    filter: none;
+    transform: none;
+    transition: none;
+    animation: none;
+  }
+
+  body::after {
+    display: none;
+  }
+
+  aside.app-sidebar,
+  .map-sidebar,
+  .app-main .panel,
+  .app-main .stat,
+  .app-main .driver-card,
+  .login-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: none;
+  }
+
+  .app-main .stat:hover,
+  .app-main .driver-card:hover,
+  .app-main .panel:hover,
+  .login-card:hover,
+  .login-card button[type="submit"]:hover {
+    transform: none;
+  }
+}

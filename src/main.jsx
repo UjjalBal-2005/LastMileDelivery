@@ -243,34 +243,42 @@ function Status({ status }) {
 function MapView({ orders = [], focusOrder }) {
   const element = useRef(null);
   const map = useRef(null);
-  const layers = useRef([]);
+  const layers = useRef(null);
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
   useEffect(() => {
     if (!element.current) return undefined;
     map.current = L.map(element.current, { attributionControl: true }).setView([20.2961, 85.8245], 12);
+    layers.current = L.layerGroup().addTo(map.current);
     L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
       maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
     }).addTo(map.current);
-    return () => { map.current?.remove(); map.current = null; };
+    return () => {
+      map.current?.remove();
+      map.current = null;
+      layers.current = null;
+    };
   }, []);
   useEffect(() => {
-    if (!map.current) return;
-    layers.current.forEach(layer => map.current.removeLayer(layer));
-    layers.current = [];
+    if (!map.current || !layers.current) return;
+    layers.current.clearLayers();
     orders.forEach(order => {
       const point = order.currentPoint || order.pickup?.location?.coordinates;
       const destination = order.dropoff?.location?.coordinates;
       if (!point || !destination) return;
       const position = [point[1], point[0]];
       const drop = [destination[1], destination[0]];
-      layers.current.push(L.circleMarker(position, { radius: 8, color: '#fff', weight: 2, fillColor: '#55765b', fillOpacity: 1 }).addTo(map.current));
-      layers.current.push(L.circleMarker(drop, { radius: 6, color: '#fff', weight: 2, fillColor: '#a77a51', fillOpacity: 1 }).addTo(map.current));
-      layers.current.push(L.polyline([position, drop], { color: '#7b9980', dashArray: '6 6', weight: 3 }).addTo(map.current));
+      layers.current.addLayer(L.circleMarker(position, { radius: 8, color: '#fff', weight: 2, fillColor: '#55765b', fillOpacity: 1 }));
+      layers.current.addLayer(L.circleMarker(drop, { radius: 6, color: '#fff', weight: 2, fillColor: '#a77a51', fillOpacity: 1 }));
+      layers.current.addLayer(L.polyline([position, drop], { color: '#7b9980', dashArray: '6 6', weight: 3 }));
     });
-    const focused = orders.find(order => order._id === focusOrder);
+  }, [orders]);
+  useEffect(() => {
+    if (!map.current || !focusOrder) return;
+    const focused = ordersRef.current.find(order => order._id === focusOrder);
     const coords = focused?.currentPoint || focused?.pickup?.location?.coordinates;
-    if (coords) map.current.setView([coords[1], coords[0]], 13);
-    setTimeout(() => map.current?.invalidateSize(), 100);
-  }, [orders, focusOrder]);
+    if (coords) map.current.setView([coords[1], coords[0]], 13, { animate: false });
+  }, [focusOrder]);
   return <div ref={element} className="react-map" aria-label="Delivery map" />;
 }
 
@@ -521,7 +529,10 @@ function AdminConsole() {
   const pending = orders.filter(order => order.status === 'requested');
   const activeOrders = orders.filter(order => ['assigned', 'picked_up', 'in_transit'].includes(order.status));
   const trackingPoints = useTrackingPoints(orders);
-  const mapOrders = orders.map(order => ({ ...order, currentPoint: trackingPoints[order._id] }));
+  const mapOrders = useMemo(
+    () => orders.map(order => ({ ...order, currentPoint: trackingPoints[order._id] })),
+    [orders, trackingPoints]
+  );
   const mapPanel = <><div className="map-header"><div><strong>Fleet tracking</strong><small className="map-sub">Active deliveries</small></div><span className="live-dot">LIVE</span></div><MapView orders={mapOrders} focusOrder={focusOrder} /></>;
 
   async function changeOrder(order, status) {
