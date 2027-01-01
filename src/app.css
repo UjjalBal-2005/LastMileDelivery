@@ -1394,3 +1394,80 @@ body::after {
     transform: none;
   }
 }
+
+@media (max-width: 860px) {
+  .app-sidebar {
+    position: sticky;
+    top: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    overflow: visible;
+    padding: 8px 10px;
+  }
+
+  .app-sidebar nav {
+    display: flex;
+    min-width: 0;
+    width: auto;
+    overflow-x: auto;
+    justify-content: flex-start;
+    gap: 5px;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .app-sidebar nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-sidebar .nav-item {
+    flex: 0 0 120px;
+    width: 120px;
+    min-width: 120px;
+    min-height: 44px;
+    padding: 8px 9px;
+    white-space: nowrap;
+  }
+
+  .app-sidebar .nav-item span:last-child {
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .sidebar-foot {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .admin-chip {
+    display: none;
+  }
+
+  .logout-link {
+    width: auto;
+    min-width: 76px;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-line);
+    background: var(--role-soft);
+    color: var(--role-accent);
+    font-weight: 620;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .app-main .pill {
+    flex: 0 0 128px;
+    width: 128px;
+    min-height: 28px;
+    justify-content: center;
+  }
+}
