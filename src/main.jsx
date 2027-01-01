@@ -428,13 +428,13 @@ function DriverConsole() {
     } catch (err) {
       window.alert(err.message);
     }
-    async function setService(inService) {
-      try {
-        await api('/me/service', jsonPost({ inService }));
-        await refresh();
-      } catch (err) {
-        window.alert(err.message);
-      }
+  }
+  async function setService(inService) {
+    try {
+      await api('/me/service', jsonPost({ inService }));
+      await refresh();
+    } catch (err) {
+      window.alert(err.message);
     }
   }
   async function respond(offer, accept) {
@@ -574,14 +574,14 @@ function AdminConsole() {
     } catch (err) {
       window.alert(err.message);
     }
-    async function removeVehicle(vehicle) {
-      if (!window.confirm(`Remove ${vehicle.regNo} from the fleet?`)) return;
-      try {
-        await api(`/vehicles/${vehicle._id}/remove`, jsonPost({}));
-        await refresh();
-      } catch (err) {
-        window.alert(err.message);
-      }
+  }
+  async function removeVehicle(vehicle) {
+    if (!window.confirm(`Remove ${vehicle.regNo} from the fleet?`)) return;
+    try {
+      await api(`/vehicles/${vehicle._id}/remove`, jsonPost({}));
+      await refresh();
+    } catch (err) {
+      window.alert(err.message);
     }
   }
   async function removeDriver(driver) {
@@ -618,7 +618,7 @@ function AdminConsole() {
           <div className="form-split"><div className="form-row"><label>Licence expiry</label><input name="expiry" type="date" required /></div><div className="form-row"><label>Temporary password</label><input name="password" type="password" minLength="6" required /></div></div>
           <button className="btn-solid" type="submit">Create driver account</button>
         </form></section>
-        <section className="driver-grid react-driver-grid">{drivers.map(driver => <article className="driver-card status-available" key={driver.id}>
+        <section className="driver-grid react-driver-grid">{drivers.map(driver => <article className="driver-card status-available" key={driver._id}>
           <div className="driver-top"><span className="driver-avatar">{driver.name?.charAt(0)}</span><div><strong className="driver-name">{driver.name}</strong><div className="driver-vehicle">{driver.mobile}</div></div></div>
           <div className="driver-meta"><span>Licence</span><b>{driver.license || '—'}</b></div><button className="btn-ghost" onClick={() => removeDriver(driver)}>Remove driver</button>
         </article>)}</section>
