@@ -61,5 +61,16 @@ driver.inService = req.body.inService;
 await driver.save();
 res.json({});
 });
-router.post('/logout', (req, res) => req.session.destroy(() => res.json({})));
+router.post('/logout', (req, res, next) => {
+req.session.destroy(err => {
+res.clearCookie('connect.sid', {
+path: '/',
+httpOnly: true,
+sameSite: 'lax',
+secure: process.env.NODE_ENV === 'production'
+});
+if (err) return next(err);
+res.sendStatus(204);
+});
+});
 module.exports = router;
