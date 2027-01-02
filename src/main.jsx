@@ -74,6 +74,15 @@ function Login() {
   const [role, setRole] = useState('customer');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notice] = useState(() => {
+    try {
+      const message = localStorage.getItem('lmd_signout_notice') || '';
+      localStorage.removeItem('lmd_signout_notice');
+      return message;
+    } catch {
+      return '';
+    }
+  });
 
   async function submit(event) {
     event.preventDefault();
@@ -132,6 +141,7 @@ function Login() {
             <input id="password" name="password" type="password" autoComplete="current-password"
               placeholder="Enter password" minLength="6" required />
           </div>
+          {notice && <p className="error-msg" role="alert">{notice}</p>}
           {error && <p className="error-msg" role="alert">{error}</p>}
           <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
@@ -192,14 +202,18 @@ function Shell({ role, me, navItems, active, setActive, children, map }) {
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    let timeout;
     try {
-      await api('/logout', { method: 'POST', signal: controller.signal });
+      await Promise.race([
+        api('/logout', { method: 'POST', keepalive: true }),
+        new Promise((_, reject) => {
+          timeout = window.setTimeout(() => reject(new Error('The server did not confirm sign-out. Retry while connected, especially on a shared device.')), 4000);
+        })
+      ]);
     } catch (err) {
-      window.alert(`The server could not confirm sign-out: ${err.message}`);
+      try { localStorage.setItem('lmd_signout_notice', err.message); } catch {}
     } finally {
-      window.clearTimeout(timeout);
+      if (timeout) window.clearTimeout(timeout);
       try { localStorage.removeItem('lmd_session'); } catch {}
       window.location.replace('/login.html');
     }
@@ -220,7 +234,7 @@ function Shell({ role, me, navItems, active, setActive, children, map }) {
             <span><span className="admin-name">{name}</span><small className="admin-role">{role}</small></span>
           </div>
         </div>
-        <button type="button" className="logout-link shell-signout" onClick={signOut} disabled={signingOut} aria-busy={signingOut}>Sign out</button>
+        <button type="button" className="logout-link shell-signout" onClick={signOut} disabled={signingOut} aria-busy={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
       </aside>
       <main className="app-main">{children}</main>
       {map && <aside className="map-sidebar">{map}</aside>}
@@ -558,23 +572,37 @@ function DriverConsole() {
   const { me, orders, offers, error, loading, refresh } = useRoleData('driver');
   const [active, setActive] = useState('dashboard');
   const [busyId, setBusyId] = useState('');
+  const [statusSaving, setStatusSaving] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [driverStatus, setDriverStatus] = useState(null);
   const driver = me?.driver;
+  const serverInService = driver?.inService !== false;
+  const serverAvailable = driver?.availability === 'available';
+  const currentDriverStatus = driverStatus || { inService: serverInService, available: serverAvailable };
   const activeOrders = orders.filter(order => ['assigned', 'picked_up', 'in_transit'].includes(order.status));
 
-  async function setAvailability(available) {
+  useEffect(() => {
+    setDriverStatus({ inService: serverInService, available: serverAvailable });
+  }, [serverInService, serverAvailable]);
+
+  async function updateDriverStatus(type, value) {
+    if (statusSaving) return;
+    const previous = currentDriverStatus;
+    const next = type === 'service'
+      ? { inService: value, available: value && previous.available }
+      : { ...previous, available: value };
+    setDriverStatus(next);
+    setStatusSaving(type);
+    setStatusError('');
     try {
-      await api('/me/availability', jsonPost({ available }));
+      await api(type === 'service' ? '/me/service' : '/me/availability',
+        jsonPost(type === 'service' ? { inService: value } : { available: value }));
       await refresh();
     } catch (err) {
-      window.alert(err.message);
-    }
-  }
-  async function setService(inService) {
-    try {
-      await api('/me/service', jsonPost({ inService }));
-      await refresh();
-    } catch (err) {
-      window.alert(err.message);
+      setDriverStatus(previous);
+      setStatusError(err.message);
+    } finally {
+      setStatusSaving('');
     }
   }
   async function respond(offer, accept) {
@@ -615,7 +643,27 @@ function DriverConsole() {
     {error && <div className="banner error" role="alert">{error}</div>}
     {loading && !me ? <div className="panel empty">Loading your driver account…</div> : <>
       {active === 'dashboard' && <>
-        <PageHeader title="Driver dashboard" subtitle="Manage requests and active deliveries." action={<div className="driver-controls"><label className="availability-control"><span>In service</span><input type="checkbox" checked={driver?.inService !== false} onChange={event => setService(event.target.checked)} /></label><label className="availability-control"><span>{driver?.availability === 'available' ? 'Available' : 'Offline'}</span><input type="checkbox" checked={driver?.availability === 'available'} disabled={driver?.inService === false || !me?.vehicle} onChange={event => setAvailability(event.target.checked)} /></label></div>} />
+        <PageHeader title="Driver dashboard" subtitle="Manage requests and active deliveries." action={<div className="driver-status-action">
+          <div className="driver-controls">
+            <label className="availability-control">
+              <span>In service</span>
+              <input type="checkbox" checked={currentDriverStatus.inService} disabled={Boolean(statusSaving)}
+                onChange={event => updateDriverStatus('service', event.target.checked)} />
+            </label>
+            <label className="availability-control">
+              <span>{currentDriverStatus.available ? 'Available' : 'Offline'}</span>
+              <input type="checkbox" checked={currentDriverStatus.available}
+                disabled={Boolean(statusSaving) || !currentDriverStatus.inService || !me?.vehicle}
+                aria-label="Driver availability"
+                onChange={event => updateDriverStatus('availability', event.target.checked)} />
+            </label>
+          </div>
+          {!me?.vehicle
+            ? <span className="driver-status-hint">A vehicle must be assigned before you can go available.</span>
+            : !currentDriverStatus.inService && <span className="driver-status-hint">Turn service on to change availability.</span>}
+          {statusError && <span className="driver-status-feedback" role="alert">{statusError}</span>}
+          {statusSaving && <span className="driver-status-feedback" role="status" aria-live="polite">Saving status…</span>}
+        </div>} />
         <Metrics values={[
           { label: 'New requests', value: offers.length, detail: 'Available offers' },
           { label: 'Active deliveries', value: activeOrders.length, detail: 'Assigned to you' },

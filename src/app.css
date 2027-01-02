@@ -1807,3 +1807,128 @@ aside.app-sidebar,
     font-size: 12px;
   }
 }
+
+.app-main .availability-control {
+  min-width: 140px;
+  min-height: 48px;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.app-main .availability-control input {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 22px;
+  cursor: pointer;
+}
+
+.app-main .availability-control input:disabled {
+  cursor: not-allowed;
+}
+
+.driver-status-action {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.driver-status-hint,
+.driver-status-feedback {
+  color: #647067;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.driver-status-feedback[role="alert"] {
+  color: #884944;
+}
+
+@media (max-width: 860px) {
+  .app-shell,
+  .app-shell.has-map {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell .app-sidebar {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) 100px;
+  }
+
+  .app-shell .app-sidebar nav {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .app-shell .app-sidebar .nav-item {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  .app-shell .app-sidebar .nav-item span:first-child {
+    flex: 0 0 16px;
+  }
+
+  .app-shell .app-sidebar .nav-item span:last-child {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  .app-shell .app-sidebar .shell-signout {
+    width: 100px;
+    min-width: 100px;
+  }
+
+  .app-main {
+    width: 100%;
+    min-width: 0;
+    padding: 20px 16px 40px;
+  }
+
+  .app-main .topbar {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .app-main .topbar > div {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .driver-status-action {
+    width: 100%;
+    justify-items: stretch;
+  }
+
+  .app-main .driver-controls {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .app-main .availability-control {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-main {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .app-main .driver-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
