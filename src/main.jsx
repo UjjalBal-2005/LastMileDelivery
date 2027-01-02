@@ -246,44 +246,170 @@ function Status({ status }) {
   return <span className={`pill ${className}`}>{STATUS_LABEL[status] || status || 'Unknown'}</span>;
 }
 
+let googleMapsLoadPromise;
+
+function loadGoogleMaps(apiKey) {
+  if (window.google?.maps) return Promise.resolve(window.google.maps);
+  if (googleMapsLoadPromise) return googleMapsLoadPromise;
+
+  googleMapsLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly`;
+    script.async = true;
+    script.onload = () => {
+      if (window.google?.maps) resolve(window.google.maps);
+      else reject(new Error('Google Maps did not initialize.'));
+    };
+    script.onerror = () => reject(new Error('Google Maps could not be loaded.'));
+    document.head.appendChild(script);
+  }).catch(error => {
+    googleMapsLoadPromise = null;
+    throw error;
+  });
+
+  return googleMapsLoadPromise;
+}
+
+function orderCoordinates(order) {
+  const point = order.currentPoint || order.pickup?.location?.coordinates;
+  const destination = order.dropoff?.location?.coordinates;
+  if (!point || !destination) return null;
+  return {
+    position: { lat: point[1], lng: point[0] },
+    destination: { lat: destination[1], lng: destination[0] }
+  };
+}
+
+function drawGoogleOrders(mapsApi, googleMap, orders) {
+  const overlays = [];
+  orders.forEach(order => {
+    const points = orderCoordinates(order);
+    if (!points) return;
+    overlays.push(new mapsApi.Marker({
+      map: googleMap,
+      position: points.position,
+      title: `Pickup for ${order.trackingNumber || 'delivery'}`,
+      icon: {
+        path: mapsApi.SymbolPath.CIRCLE,
+        scale: 8,
+        fillColor: '#245b31',
+        fillOpacity: 1,
+        strokeColor: '#ffffff',
+        strokeWeight: 2
+      }
+    }));
+    overlays.push(new mapsApi.Marker({
+      map: googleMap,
+      position: points.destination,
+      title: `Drop-off for ${order.trackingNumber || 'delivery'}`,
+      icon: {
+        path: mapsApi.SymbolPath.CIRCLE,
+        scale: 6,
+        fillColor: '#a77a51',
+        fillOpacity: 1,
+        strokeColor: '#ffffff',
+        strokeWeight: 2
+      }
+    }));
+    overlays.push(new mapsApi.Polyline({
+      map: googleMap,
+      path: [points.position, points.destination],
+      strokeColor: '#52765b',
+      strokeOpacity: 0.8,
+      strokeWeight: 3
+    }));
+  });
+  return overlays;
+}
+
 function MapView({ orders = [], focusOrder }) {
   const element = useRef(null);
-  const map = useRef(null);
-  const layers = useRef(null);
+  const leafletMap = useRef(null);
+  const leafletLayers = useRef(null);
+  const googleMap = useRef(null);
+  const googleApi = useRef(null);
+  const googleOverlays = useRef([]);
   const ordersRef = useRef(orders);
+  const focusOrderRef = useRef(focusOrder);
   ordersRef.current = orders;
+  focusOrderRef.current = focusOrder;
   useEffect(() => {
     if (!element.current) return undefined;
-    map.current = L.map(element.current, { attributionControl: true }).setView([20.2961, 85.8245], 12);
-    layers.current = L.layerGroup().addTo(map.current);
-    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
-      maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
-    }).addTo(map.current);
+    let active = true;
+    leafletMap.current = L.map(element.current, { attributionControl: true }).setView([20.2961, 85.8245], 12);
+    leafletLayers.current = L.layerGroup().addTo(leafletMap.current);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(leafletMap.current);
+
+    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+    if (apiKey) {
+      loadGoogleMaps(apiKey).then(mapsApi => {
+        if (!active || !element.current) return;
+        leafletMap.current?.remove();
+        leafletMap.current = null;
+        leafletLayers.current = null;
+        googleApi.current = mapsApi;
+        googleMap.current = new mapsApi.Map(element.current, {
+          center: { lat: 20.2961, lng: 85.8245 },
+          zoom: 12,
+          mapTypeControl: false,
+          streetViewControl: false,
+          gestureHandling: 'greedy'
+        });
+        googleOverlays.current = drawGoogleOrders(mapsApi, googleMap.current, ordersRef.current);
+        const focused = ordersRef.current.find(order => order._id === focusOrderRef.current);
+        const point = focused && orderCoordinates(focused)?.position;
+        if (point) {
+          googleMap.current.setCenter(point);
+          googleMap.current.setZoom(13);
+        }
+      }).catch(error => {
+        console.error(error);
+      });
+    }
+
     return () => {
-      map.current?.remove();
-      map.current = null;
-      layers.current = null;
+      active = false;
+      leafletMap.current?.remove();
+      leafletMap.current = null;
+      leafletLayers.current = null;
+      googleOverlays.current.forEach(overlay => overlay.setMap(null));
+      googleOverlays.current = [];
+      googleMap.current = null;
+      googleApi.current = null;
     };
   }, []);
   useEffect(() => {
-    if (!map.current || !layers.current) return;
-    layers.current.clearLayers();
+    if (googleMap.current && googleApi.current) {
+      googleOverlays.current.forEach(overlay => overlay.setMap(null));
+      googleOverlays.current = drawGoogleOrders(googleApi.current, googleMap.current, orders);
+      return;
+    }
+    if (!leafletMap.current || !leafletLayers.current) return;
+    leafletLayers.current.clearLayers();
     orders.forEach(order => {
-      const point = order.currentPoint || order.pickup?.location?.coordinates;
-      const destination = order.dropoff?.location?.coordinates;
-      if (!point || !destination) return;
-      const position = [point[1], point[0]];
-      const drop = [destination[1], destination[0]];
-      layers.current.addLayer(L.circleMarker(position, { radius: 8, color: '#fff', weight: 2, fillColor: '#55765b', fillOpacity: 1 }));
-      layers.current.addLayer(L.circleMarker(drop, { radius: 6, color: '#fff', weight: 2, fillColor: '#a77a51', fillOpacity: 1 }));
-      layers.current.addLayer(L.polyline([position, drop], { color: '#7b9980', dashArray: '6 6', weight: 3 }));
+      const points = orderCoordinates(order);
+      if (!points) return;
+      const position = [points.position.lat, points.position.lng];
+      const destination = [points.destination.lat, points.destination.lng];
+      leafletLayers.current.addLayer(L.circleMarker(position, { radius: 8, color: '#fff', weight: 2, fillColor: '#55765b', fillOpacity: 1 }));
+      leafletLayers.current.addLayer(L.circleMarker(destination, { radius: 6, color: '#fff', weight: 2, fillColor: '#a77a51', fillOpacity: 1 }));
+      leafletLayers.current.addLayer(L.polyline([position, destination], { color: '#7b9980', dashArray: '6 6', weight: 3 }));
     });
   }, [orders]);
   useEffect(() => {
-    if (!map.current || !focusOrder) return;
+    if (!focusOrder) return;
     const focused = ordersRef.current.find(order => order._id === focusOrder);
-    const coords = focused?.currentPoint || focused?.pickup?.location?.coordinates;
-    if (coords) map.current.setView([coords[1], coords[0]], 13, { animate: false });
+    const point = focused && orderCoordinates(focused)?.position;
+    if (!point) return;
+    if (googleMap.current) {
+      googleMap.current.setCenter(point);
+      googleMap.current.setZoom(13);
+    } else {
+      leafletMap.current?.setView([point.lat, point.lng], 13, { animate: false });
+    }
   }, [focusOrder]);
   return <div ref={element} className="react-map" aria-label="Delivery map" />;
 }
