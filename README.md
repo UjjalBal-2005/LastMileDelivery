@@ -26,7 +26,7 @@ Customer books → Admin approves → Driver accepts → Driver delivers → Cus
 - **Backend:** Node.js, Express
 - **Database:** MongoDB Atlas with Mongoose
 - **Login:** express-session, bcryptjs
-- **Maps:** Leaflet with Google map tiles
+- **Maps:** Google Maps JavaScript API when configured; OpenStreetMap fallback
 
 ## Getting started
 
@@ -71,6 +71,14 @@ npm run dev
 ```
 
 Then open the URL printed by Vite (normally <http://localhost:5173/login.html>). API requests are proxied to the backend on port 3000.
+
+Google Maps is optional. To enable it locally, create a root `.env.local` with a Google Maps JavaScript API key:
+
+```
+VITE_GOOGLE_MAPS_API_KEY=your-restricted-browser-key
+```
+
+Enable the Maps JavaScript API and billing in Google Cloud, then restrict the key to the Maps JavaScript API and your allowed HTTP referrers (including localhost for development). This is a browser key and is visible to site visitors, so protect it with those restrictions and quotas; do not use a server-side secret here. Add the same variable in Vercel's project environment settings for each deployment environment and redeploy. Without a key, the app uses OpenStreetMap.
 
 For a production build, run `npm run build` from the repository root. The backend serves the generated `dist` directory when it exists.
 
