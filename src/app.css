@@ -1932,3 +1932,156 @@ aside.app-sidebar,
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.app-main .react-driver-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.app-main .driver-card {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--ui-line);
+  border-top: 3px solid var(--role-accent);
+  border-radius: 16px;
+  background: linear-gradient(145deg, var(--role-soft), var(--ui-surface) 48%);
+  box-shadow: 0 8px 22px rgba(27, 47, 34, .07);
+}
+
+.driver-card-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 13px;
+}
+
+.app-main .driver-card .driver-avatar {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border: 1px solid var(--role-line);
+  border-radius: 15px;
+  background: var(--ui-surface);
+  color: var(--role-accent);
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.driver-card-identity {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.app-main .driver-card .driver-name {
+  color: var(--ui-ink);
+  font-size: 15px;
+  font-weight: 720;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.driver-card-caption {
+  color: var(--ui-muted);
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.driver-card-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 9px;
+  border: 1px solid #c9dfcc;
+  border-radius: 999px;
+  background: #edf6ee;
+  color: #32613a;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.driver-card-status > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.driver-card-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.driver-card-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid var(--role-line);
+  border-radius: 11px;
+  background: var(--ui-bg);
+}
+
+.driver-card-field > span {
+  color: var(--ui-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.driver-card-field > b {
+  color: var(--ui-ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.driver-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.app-main .driver-card .driver-remove-btn {
+  min-height: 44px;
+  border-color: #e4c9c5;
+  background: #fff8f7;
+  color: #873d38;
+}
+
+.app-main .driver-card .driver-remove-btn:hover {
+  border-color: #cc9d96;
+  background: #fdf0ee;
+  color: #702e2b;
+}
+
+@media (max-width: 860px) {
+  .app-main .react-driver-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .app-main .driver-card-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-main .driver-card {
+    padding: 16px;
+  }
+}
