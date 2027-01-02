@@ -41,9 +41,17 @@ router.post('/:id/status', guard('admin', 'driver'), async (req, res) => {
  if (status === 'delivered') order.deliveredAt = new Date();
  await order.save();
  if (status === 'approved') {
- const free = await Driver.find({ availability: 'available', deboardedAt: null });
+ const eligibleDrivers = await Driver.find({
+ availability: 'available',
+ inService: true,
+ currentVehicleId: { $ne: null },
+ 'licence.expiry': { $gt: new Date() },
+ deboardedAt: null
+ });
+ if (eligibleDrivers.length) {
  await require('./models/DriverOffer').insertMany(
- free.map(d => ({ orderId: order._id, driverId: d._id })));
+ eligibleDrivers.map(d => ({ orderId: order._id, driverId: d._id })));
+ }
  }
  res.json(order);
 });

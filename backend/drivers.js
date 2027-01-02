@@ -4,7 +4,9 @@ const bcrypt = require('bcryptjs');
 const User = require('./models/User');
 const Driver = require('./models/Driver');
 const Vehicle = require('./models/Vehicle');
+const Order = require('./models/Order');
 router.use(guard('admin'));
+const ACTIVE_ORDER_STATUSES = ['assigned', 'picked_up', 'in_transit'];
 router.get('/', async (req, res) => {
 const list = await Driver.find({ deboardedAt: null }).populate('userId');
 res.json(list.map(d => ({ _id: d._id, age: d.age, license: d.licence.number,
@@ -28,9 +30,15 @@ throw err;
 res.json({ message: 'Saved' });
 });
 router.post('/:id/remove', async (req, res) => {
-const d = await Driver.findByIdAndUpdate(req.params.id,
+const driver = await Driver.findOne({ _id: req.params.id, deboardedAt: null });
+if (!driver) return res.sendStatus(404);
+if (await Order.exists({ driverId: driver._id, status: { $in: ACTIVE_ORDER_STATUSES } })) {
+return res.status(409).json({ message: "Complete the driver's active deliveries before removing their account" });
+}
+const d = await Driver.findOneAndUpdate({ _id: driver._id, deboardedAt: null },
 { deboardedAt: new Date(), availability: 'offline', currentVehicleId: null });
-if (d) await User.findByIdAndUpdate(d.userId, { isActive: false });
+if (!d) return res.status(409).json({ message: 'Driver account changed. Refresh and try again' });
+await User.findByIdAndUpdate(d.userId, { isActive: false });
 await Vehicle.updateMany({ driverId: req.params.id },
 { status: 'free', driverId: null });
 res.json({ message: 'Removed' });
