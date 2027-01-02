@@ -1932,7 +1932,6 @@ aside.app-sidebar,
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
 .app-main .react-driver-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
