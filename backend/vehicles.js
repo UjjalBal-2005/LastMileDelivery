@@ -2,7 +2,18 @@ const router = require('express').Router();
 const guard = require('./guard');
 const Vehicle = require('./models/Vehicle');
 const Driver = require('./models/Driver');
+const Order = require('./models/Order');
 router.use(guard('admin'));
+const ACTIVE_ORDER_STATUSES = ['assigned', 'picked_up', 'in_transit'];
+
+function activeOrderForVehicle(vehicle) {
+ const assignedDriver = vehicle.driverId ? [{ driverId: vehicle.driverId }] : [];
+ return Order.exists({
+  status: { $in: ACTIVE_ORDER_STATUSES },
+  $or: [{ vehicleId: vehicle._id }, ...assignedDriver]
+ });
+}
+
 router.get('/', async (req, res) => {
  res.json(await Vehicle.find({ deboardedAt: null }));
 });
@@ -26,14 +37,37 @@ router.post('/:id/allot', async (req, res) => {
 router.post('/:id/status', async (req, res) => {
  const { status } = req.body;
  if (!['free', 'inactive'].includes(status)) return res.sendStatus(400);
- await Vehicle.findByIdAndUpdate(req.params.id, { status, driverId: null });
- await Driver.updateMany({ currentVehicleId: req.params.id },
- { currentVehicleId: null });
+ const vehicle = await Vehicle.findById(req.params.id);
+ if (!vehicle || vehicle.deboardedAt) return res.sendStatus(404);
+ if (await activeOrderForVehicle(vehicle)) {
+  return res.status(409).json({ message: 'Complete the active delivery before releasing this vehicle' });
+ }
+ const updated = await Vehicle.findOneAndUpdate({
+  _id: vehicle._id,
+  status: vehicle.status,
+  driverId: vehicle.driverId,
+  deboardedAt: null
+ }, { status, driverId: null });
+ if (!updated) return res.status(409).json({ message: 'Vehicle assignment changed. Refresh and try again' });
+ await Driver.updateMany({ currentVehicleId: vehicle._id },
+ { currentVehicleId: null, availability: 'offline' });
  res.json({ message: 'Updated' });
 });
 router.post('/:id/remove', async (req, res) => {
- await Vehicle.findOneAndUpdate({ _id: req.params.id, status: { $ne: 'inuse' } },
- { deboardedAt: new Date() });
+ const vehicle = await Vehicle.findById(req.params.id);
+ if (!vehicle || vehicle.deboardedAt) return res.sendStatus(404);
+ if (vehicle.status === 'inuse' || await activeOrderForVehicle(vehicle)) {
+  return res.status(409).json({ message: 'Release the vehicle after its active deliveries are complete' });
+ }
+ const removed = await Vehicle.findOneAndUpdate({
+  _id: vehicle._id,
+  status: vehicle.status,
+  driverId: vehicle.driverId,
+  deboardedAt: null
+ }, { deboardedAt: new Date(), status: 'inactive', driverId: null });
+ if (!removed) return res.status(409).json({ message: 'Vehicle assignment changed. Refresh and try again' });
+ await Driver.updateMany({ currentVehicleId: vehicle._id },
+ { currentVehicleId: null, availability: 'offline' });
  res.json({ message: 'Removed' });
 });
 module.exports = router;
