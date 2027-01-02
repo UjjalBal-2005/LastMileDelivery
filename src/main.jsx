@@ -809,10 +809,30 @@ function AdminConsole() {
           <div className="form-split"><div className="form-row"><label>Licence expiry</label><input name="expiry" type="date" required /></div><div className="form-row"><label>Temporary password</label><input name="password" type="password" minLength="6" required /></div></div>
           <button className="btn-solid" type="submit">Create driver account</button>
         </form></section>
-        <section className="driver-grid react-driver-grid">{drivers.map(driver => <article className="driver-card status-available" key={driver._id}>
-          <div className="driver-top"><span className="driver-avatar">{driver.name?.charAt(0)}</span><div><strong className="driver-name">{driver.name}</strong><div className="driver-vehicle">{driver.mobile}</div></div></div>
-          <div className="driver-meta"><span>Licence</span><b>{driver.license || '—'}</b></div><button className="btn-ghost" onClick={() => removeDriver(driver)}>Remove driver</button>
-        </article>)}</section>
+        <section className="driver-grid react-driver-grid" aria-label="Onboarded drivers">
+          {drivers.map(driver => {
+            const identity = /^(.*?)\s+\[([^\]]+)\]$/.exec(driver.name || '');
+            const name = identity?.[1] || driver.name || 'Unnamed driver';
+            const code = identity?.[2];
+            return <article className="driver-card" key={driver._id}>
+              <header className="driver-card-header">
+                <span className="driver-avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || 'D'}</span>
+                <div className="driver-card-identity">
+                  <strong className="driver-name">{name}</strong>
+                  <span className="driver-card-caption">{code ? `Driver ID · ${code}` : 'Delivery partner'}</span>
+                </div>
+                <span className="driver-card-status"><span aria-hidden="true" />Onboarded</span>
+              </header>
+              <div className="driver-card-details">
+                <div className="driver-card-field"><span>Phone number</span><b>{driver.mobile || '—'}</b></div>
+                <div className="driver-card-field"><span>Driving licence</span><b>{driver.license || '—'}</b></div>
+              </div>
+              <footer className="driver-card-footer">
+                <button type="button" className="btn-ghost driver-remove-btn" onClick={() => removeDriver(driver)}>Remove driver</button>
+              </footer>
+            </article>;
+          })}
+        </section>
       </>}
       {active === 'vehicles' && <><PageHeader title="Vehicles" subtitle="Register fleet vehicles and assign available units." />
         <section className="panel react-form-panel"><h2>Register a vehicle</h2><form onSubmit={createVehicle}>
